@@ -1,0 +1,22 @@
+# Bike - material unico con atlas de texturas (moto + cristal)
+# Texturas PBR: BaseColor, Normal, Roughness, Metallic, Specular, Emissive, Opacity
+
+newmtl Bike_Atlas
+Ns 250.000000
+Ka 1.000000 1.000000 1.000000
+Kd 1.000000 1.000000 1.000000
+Ks 1.000000 1.000000 1.000000
+Ke 1.000000 1.000000 1.000000
+Ni 1.450000
+d 1.000000
+Pr 1.000000
+Pm 1.000000
+illum 2
+map_Kd textures/Bike_Atlas_BaseColor.png
+map_Ks textures/Bike_Atlas_Specular.png
+map_Ke textures/Bike_Atlas_Emissive.png
+map_Pr textures/Bike_Atlas_Roughness.png
+map_Pm textures/Bike_Atlas_Metallic.png
+map_d textures/Bike_Atlas_Opacity.png
+map_Bump -bm 1.000000 textures/Bike_Atlas_Normal.png
+norm textures/Bike_Atlas_Normal.png
