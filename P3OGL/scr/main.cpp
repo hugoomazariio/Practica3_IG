@@ -22,7 +22,6 @@
 //Matrices
 glm::mat4	proj = glm::mat4(1.0f);
 glm::mat4	view = glm::mat4(1.0f);
-glm::mat4	model = glm::mat4(1.0f);
 
 //  ---------------------- VARIABLES DE ACCESO A OBJETOS OPENGL ----------------------
 // VARIABLES GLOBALES DE SHADERS
@@ -339,7 +338,8 @@ void initShader(const char* vname, const char* fname) {
 
 // ------- CARGA DE OBJETOS ------- 
 /*
-void initObj(){
+--> DEPURACIÓN: ESTO LUEGO SE BORRA; LO DEJO AQUI PORQUE ME HACE FALTA PA UNA COSITA
+void initObj(){ 
 	// -- Creamos un VAO y lo enlazamos --
 	glGenVertexArrays(1, &vao);
 	glBindVertexArray(vao);
@@ -399,10 +399,29 @@ void initObj(){
 }
 */
 void initObj() {
-	int id = createObj(cubeNTriangleIndex, cubeNVertex, cubeTriangleIndex,
-		cubeVertexPos, cubeVertexColor, cubeVertexNormal, cubeVertexTexCoord, cubeVertexTangent);
-	addColorTex(id, "../3D_assets/Bike/Bike_Textures/Bike_Atlas_BaseColor.png");
-	addEmissiveTex(id, "../3D_assets/Bike/Bike_Textures/Bike_Atlas_Emissive.png");
+	// Carga de objetos
+	// Moto
+	if (!DoTheImportThing("../3D_assets/Bike/Bike.obj", 0.7f, glm::vec3(0.3f, 0.0f, -1.0f), glm::vec3(0.0, -30.0, 0.0f), "../3D_assets/Bike/Bike_Textures/Bike_Atlas_BaseColor.png",
+		"../3D_assets/Bike/Bike_Textures/Bike_Atlas_Emissive.png", "../3D_assets/Bike/Bike_Textures/Bike_Atlas_Normal.png",
+		"../3D_assets/Bike/Bike_Textures/Bike_Atlas_Specular.png", "../3D_assets/Bike/Bike_Textures/Bike_Atlas_Roughness.png")) exit(-1);
+	// Luciernaga
+	if (!DoTheImportThing("../3D_assets/Firefly/Firefly.obj", 0.02f, glm::vec3(-1.0f, -1.0f, 0.0f), glm::vec3(0.0f), "../3D_assets/Firefly/Firefly_Textures/firefly_albedo.png",
+		"../3D_assets/Firefly/Firefly_Textures/firefly_emissive.png", "../3D_assets/Firefly/Firefly_Textures/firefly_normal.png",
+		"../3D_assets/Firefly/Firefly_Textures/firefly_bump.png", "../3D_assets/Firefly/Firefly_Textures/firefly_opacity.png")) exit(-1);
+		//fireflyIndex = models.size() - 1;
+	// Espada
+	if (!DoTheImportThing("../3D_assets/Sword/Sword.obj", 1.0f, glm::vec3(0.49f, 0.0f, -0.25f), glm::vec3(-10.0f, 0.0f, 15.0f), "../3D_assets/Sword/Sword_Textures/Espada_Diffuse.jpg",
+		"../3D_assets/Sword/Sword_Textures/Espada_Emissive.jpeg", "../3D_assets/Sword/Sword_Textures/Espada_Normal.jpg", "../3D_assets/Sword/Sword_Textures/Espada_Specular.jpg", "../3D_assets/Sword/Sword_Textures/Espada_Roughness.jpg")) exit(-1);
+	// Farola
+	if (!DoTheImportThing("../3D_assets/Lamp/lamp.obj", 0.37f, glm::vec3(-1.6f, 0.0f, 0.0f), glm::vec3(0.0f, 180.0f, 0.0f), "../3D_assets/Lamp/Lamp_Textures/lamp_diffuse.png",
+		"../3D_assets/Lamp/Lamp_Textures/lamp_emissive.png", "../3D_assets/Lamp/Lamp_Textures/lamp_normal.png", "../3D_assets/Lamp/Lamp_Textures/lamp_specular.png", "")) exit(-1);
+	// Arbusto
+	if (!DoTheImportThing("../3D_assets/Bush/bush.obj", 0.8f, glm::vec3(-0.4f, 0.0f, -2.5f), glm::vec3(0.0f, 0.0f, 0.0f), "../3D_assets/Bush/Bush_Textures/bush_diffuse.png",
+		"", "../3D_assets/Bush/Bush_Textures/bush_normal.png", "../3D_assets/Bush/Bush_Textures/bush_specular.png", "")) exit(-1);
+	// Caja de cielo
+	createSkybox();
+
+	// DEPURACIÓN: exit(-1) para que se cierre el programa al fallar una carga. Para que sea más limpio podríamos cambiar el initObj para que devuelva un bool, y en el main poner que si !initObj que salga un error en consola y se cierre el programa. 
 }
 // ------- CONFIGURACIÓN DE SHADERS -------
 GLuint loadShader(const char* fileName, GLenum type) {
