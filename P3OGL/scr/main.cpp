@@ -40,6 +40,7 @@ int inPos;
 int inColor;
 int inNormal;
 int inTexCoord;
+int inTangent;
 
 // VARIABLES GLOBALES DE OBJETO
 //VAO 
@@ -86,23 +87,44 @@ float nearPlane = 0.1f; // Plano near
 float farPlane = 20.0f; // Plano far 
 
 // VARIABLES PARA EL MANEJO DE MODELOS
-//Idenficadores de los objetos de la escena
+// Idenficadores de los objetos de la escena
 int objId = -1;
 
 // Modelos cargados
-// Un modelo cargado puede tener varias mallas (una por material), así que se guardan todas juntas
-struct Model {
-	std::vector<int> ids; //IDs de las mallas (los que devuelve createObj)
-	glm::vec3 position; //Dónde está el modelo en el mundo
-	glm::vec3 scale; //Escala en cada eje
-	glm::vec3 rotation; //Rotación sobre cada eje
+// De cada malla necesitamos sus datos
+struct Mesh {
+	unsigned int vao = 0;
+	unsigned int vbos[6] = { 0 };   // pos, color, normal, texCoord, tangent, índices
+	unsigned int nIndex = 0;
+	unsigned int colorTex = 0, emiTex = 0, normalTex = 0, specularTex = 0, auxiliarTex = 0;
+	glm::mat4 modelMat = glm::mat4(1.0f);
 };
 
-std::vector<Model> models; //Todos los modelos de la escena
+std::vector<Mesh> meshes; // Array de meshes
 
+// Un modelo cargado puede tener varias mallas (una por material), así que se guardan todas juntas
+struct Model {
+	std::vector<int> ids; // Todas las mallas de un mismo modelo; apuntan al vector de mallas
+	glm::vec3 position;   // Posición actual
+	glm::vec3 scale;      // Escala actual
+	glm::vec3 rotation;   // Rotación base de la práctica 2 (ángulos de Euler en grados)
+
+	glm::mat4 editRotation = glm::mat4(1.0f); // Giros del editor sobre los ejes locales
+	glm::vec3 originalPosition = glm::vec3(0.0f);
+	float originalScale = 1.0f;
+	glm::vec3 boundsMin = glm::vec3(FLT_MAX);  // Caja en espacio local
+	glm::vec3 boundsMax = glm::vec3(-FLT_MAX);
+	bool selectable = true; // La skybox no se debe poder seleccionar
+};
+
+std::vector<Model> models; // Todos los modelos de la escena
+
+// Texturas por defecto, por si el objeto cargado no tiene
+const std::string texBlackDefault = "../3D_assets/blackDefault.png";
+const std::string texNormalDefault = "../3D_assets/normalDefault.png";
 
 // ---------------------- DECLARACIÓN DE FUNCIONES ----------------------
-//Declaración de CB
+// Declaración de CB
 void renderFunc();
 void resizeFunc(int width, int height);
 void idleFunc();
@@ -111,28 +133,41 @@ void mouseFunc(int button, int state, int x, int y);
 void mouseMoveFunc(int x, int y);
 void mouseWheelFunc(int wheel, int dir, int x, int y);
 
-//Funciones de inicialización y destrucción
+// Funciones de inicialización y destrucción
 void initContext(int argc, char** argv);
 void initOGL();
-void initShader(const char *vname, const char *fname);
+void initShader(const char* vname, const char* fname);
 void initObj();
 void destroy();
 
-//Carga el shader indicado, devuele el ID del shader
-GLuint loadShader(const char *fileName, GLenum type);
+// Carga el shader indicado, devuele el ID del shader
+GLuint loadShader(const char* fileName, GLenum type);
 
 //Crea una textura, la configura, la sube a OpenGL, y devuelve el identificador de la textura 
-unsigned int loadTex(const char *fileName);
+unsigned int loadTex(const char* fileName);
 
-/*
-// Funcion de carga de objetos
+// Funciones de carga de objetos
 bool DoTheImportThing(const std::string& pFile, float valorEscalado, glm::vec3 position, glm::vec3 rotacion, const std::string& colorTex, const std::string& emiTex
 	, const std::string& normalTex, const std::string& specularTex, const std::string& auxiliarTex);
+
+int createObj(unsigned int nTriangles, unsigned int nVertex,
+	const unsigned int* triangleIdx, const float* vertexPos,
+	const float* vertexColor, const float* vertexNormal,
+	const float* vertexTexCoord, const float* vertexTangent);
+
 // Funciones de matrices de modelo
 glm::mat4 modelMatrix(const Model& m); //Matriz de modelo
 void updateModel(const Model& m); //Envía la matriz de modelo a todas las mallas del modelo
-*/
 
+void addColorTex(int id, const char* file);
+void addEmissiveTex(int id, const char* file);
+void addNormalTex(int id, const char* file);
+void addSpecularTex(int id, const char* file);
+void addAuxiliarTex(int id, const char* file);
+void setModelMat(int id, const glm::mat4& mat);
+
+// Creación de una skybox de cielo
+void createSkybox();
 
 //  ---------------------- FUNCIÓN MAIN  ---------------------- 
 int main(int argc, char** argv)
@@ -151,11 +186,11 @@ int main(int argc, char** argv)
 
 	return 0;
 }
-	
+
 //  ----------------------  FUNCIONES AUXILIARES ---------------------- 
 
 // ------- CREACIÓN DE CONTEXTO + CONFIGURACIÓN ------- 
-void initContext(int argc, char** argv){
+void initContext(int argc, char** argv) {
 
 	// -- INICIALIZACIÓN DE CONTEXTO --
 	glutInit(&argc, argv);
@@ -194,7 +229,7 @@ void initContext(int argc, char** argv){
 }
 
 // ------- CONFIGURACIÓN DE CAUCE ------- 
-void initOGL(){
+void initOGL() {
 	// -- Test de profundidad --
 	glEnable(GL_DEPTH_TEST); // Inicializa el test de profundidad
 	glClearColor(0.3f, 0.1f, 0.4f, 0.0f); // Color del fondo
@@ -206,8 +241,8 @@ void initOGL(){
 
 	// -- Matrices de vista y projección --
 	// Matriz de proyección
-	proj = glm::perspective(glm::radians(fov), aspectRatio, nearPlane, farPlane); 
-	
+	proj = glm::perspective(glm::radians(fov), aspectRatio, nearPlane, farPlane);
+
 	// Matriz de vista
 	frontCam = glm::normalize(targetPos - cameraPos); // Vector desde la posición de la cámara hasta la posición a la que apunta (Eje z)
 	rightCam = glm::normalize(glm::cross(frontCam, upVector)); //Vector hacia la derecha (eje X)
@@ -218,7 +253,7 @@ void initOGL(){
 }
 
 // ------- DESTRUCCIÓN DE OBJETOS ------- 
-void destroy(){
+void destroy() {
 	// Borramos los shaders de la CPU
 	glDetachShader(program, vshader); // De-bindeamos
 	glDetachShader(program, fshader);
@@ -244,7 +279,7 @@ void destroy(){
 }
 
 // ------- INICIALIZACIÓN DE SHADER (tras haberlo podido leer) ------- 
-void initShader(const char *vname, const char *fname){
+void initShader(const char* vname, const char* fname) {
 	// -- Llamamos la lectura de los ficheros de shader --
 	vshader = loadShader(vname, GL_VERTEX_SHADER);
 	fshader = loadShader(fname, GL_FRAGMENT_SHADER);
@@ -259,6 +294,7 @@ void initShader(const char *vname, const char *fname){
 	glBindAttribLocation(program, 1, "inColor");
 	glBindAttribLocation(program, 2, "inNormal");
 	glBindAttribLocation(program, 3, "inTexCoord");
+	glBindAttribLocation(program, 4, "inTangent");
 
 	// -- Enlazar los shaders -- 
 	glLinkProgram(program);
@@ -282,7 +318,7 @@ void initShader(const char *vname, const char *fname){
 		program = 0;
 		exit(-1);
 	}
-	
+
 	// -- Guardamos los identificadores de las variables --
 	// Si no se usan, directamente no se definen (-1)
 	uNormalMat = glGetUniformLocation(program, "normal");
@@ -293,7 +329,7 @@ void initShader(const char *vname, const char *fname){
 	inColor = glGetAttribLocation(program, "inColor");
 	inNormal = glGetAttribLocation(program, "inNormal");
 	inTexCoord = glGetAttribLocation(program, "inTexCoord");
-
+	inTangent = glGetAttribLocation(program, "inTangent");
 
 	// -- TEXTURAS --
 	// Buscamos donde están la texturas 
@@ -302,9 +338,10 @@ void initShader(const char *vname, const char *fname){
 }
 
 // ------- CARGA DE OBJETOS ------- 
+/*
 void initObj(){
 	// -- Creamos un VAO y lo enlazamos --
-	glGenVertexArrays(1, &vao); 
+	glGenVertexArrays(1, &vao);
 	glBindVertexArray(vao);
 
 	// -- Creamos y configuramos los atributos de la malla --
@@ -314,7 +351,7 @@ void initObj(){
 		glBindBuffer(GL_ARRAY_BUFFER, posVBO); // BiNdeamos el buffer con el array de posiciones
 		glBufferData(GL_ARRAY_BUFFER, cubeNVertex * sizeof(float) * 3, cubeVertexPos, GL_STATIC_DRAW); // Creamos el array de triángulos en el buffer
 		glVertexAttribPointer(inPos, 3, GL_FLOAT, GL_FALSE, 0, 0); // (Hint) Solo de lectura, con el id de inPos, de cuantos elementos consta, de que tipo (float)...
-		glEnableVertexAttribArray(inPos); // 
+		glEnableVertexAttribArray(inPos); //
 	}
 
 	if (inColor != -1) // Idem para color
@@ -360,9 +397,15 @@ void initObj(){
 	colorTexId = loadTex("../img/color2.png");
 	emiTexId = loadTex("../img/emissive.png");
 }
-
+*/
+void initObj() {
+	int id = createObj(cubeNTriangleIndex, cubeNVertex, cubeTriangleIndex,
+		cubeVertexPos, cubeVertexColor, cubeVertexNormal, cubeVertexTexCoord, cubeVertexTangent);
+	addColorTex(id, "../3D_assets/Bike/Bike_Textures/Bike_Atlas_BaseColor.png");
+	addEmissiveTex(id, "../3D_assets/Bike/Bike_Textures/Bike_Atlas_Emissive.png");
+}
 // ------- CONFIGURACIÓN DE SHADERS -------
-GLuint loadShader(const char *fileName, GLenum type){ 
+GLuint loadShader(const char* fileName, GLenum type) {
 
 	// -- Tipo y fichero que va a leer --
 	unsigned int fileLen;
@@ -400,7 +443,7 @@ GLuint loadShader(const char *fileName, GLenum type){
 }
 
 // ------- TEXTURAS -------
-unsigned int loadTex(const char *fileName){ 
+unsigned int loadTex(const char* fileName) {
 
 	unsigned char* map;
 	unsigned int w, h;
@@ -411,7 +454,7 @@ unsigned int loadTex(const char *fileName){
 			<< fileName << std::endl;
 		exit(-1);
 	}
-	
+
 	// -- Creo y bindeo la textura --
 	unsigned int texId;
 	glGenTextures(1, &texId);
@@ -430,57 +473,91 @@ unsigned int loadTex(const char *fileName){
 	glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP);
 
 	return texId; // Devolemos el id
-	}
+}
 
-void renderFunc(){
+// ------- DIBUJADO -------
+void renderFunc() {
 	// Limpiar el buffer antes de pintar
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); 
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
 	// Activamos el shader para que se pinte (usa la lista de shaders definida)
 	glUseProgram(program);
 
-// ------- RENDERIZADO DE MODELO -------
-	// -- Calculamos y subimos las matrices usadas por el shader --
-	glm::mat4 modelView = view * model;
-	glm::mat4 modelViewProj = proj * view * model;
-	glm::mat4 normal = glm::transpose(glm::inverse(modelView));
+	// ------- RENDERIZADO DE MODELO (de todas las mallas) -------
+		/*
+		// -- Calculamos y subimos las matrices usadas por el shader --
+		glm::mat4 modelView = view * model;
+		glm::mat4 modelViewProj = proj * view * model;
+		glm::mat4 normal = glm::transpose(glm::inverse(modelView));
 
-	if (uModelViewMat != -1) // Comprobamos si están siendo usadas (distinto de -1)
-		glUniformMatrix4fv(uModelViewMat, 1, GL_FALSE, &(modelView[0][0])); // Pasamos el dato con el Id y el puntero al dato [0][0]. (Solo pasamos el primer elemento pq el programa sabe que coger después
-	if (uModelViewProjMat != -1) // Idem
-		glUniformMatrix4fv(uModelViewProjMat, 1, GL_FALSE, &(modelViewProj[0][0]));
-	if (uNormalMat != -1) // Idem
-		glUniformMatrix4fv(uNormalMat, 1, GL_FALSE, &(normal[0][0]));
+		if (uModelViewMat != -1) // Comprobamos si están siendo usadas (distinto de -1)
+			glUniformMatrix4fv(uModelViewMat, 1, GL_FALSE, &(modelView[0][0])); // Pasamos el dato con el Id y el puntero al dato [0][0]. (Solo pasamos el primer elemento pq el programa sabe que coger después
+		if (uModelViewProjMat != -1) // Idem
+			glUniformMatrix4fv(uModelViewProjMat, 1, GL_FALSE, &(modelViewProj[0][0]));
+		if (uNormalMat != -1) // Idem
+			glUniformMatrix4fv(uNormalMat, 1, GL_FALSE, &(normal[0][0]));
 
-	// Cargamos las texturas (usamos solo dos, 0 y 0+1)
-	if (uColorTex != -1)
-	{
-		glActiveTexture(GL_TEXTURE0); // Identificador de textura activa (distinto de 0)
-		glBindTexture(GL_TEXTURE_2D, colorTexId); // Bindear las texturas 
-		glUniform1i(uColorTex, 0); // Las unimos con el sampler del shader
+		// Cargamos las texturas (usamos solo dos, 0 y 0+1)
+		if (uColorTex != -1)
+		{
+			glActiveTexture(GL_TEXTURE0); // Identificador de textura activa (distinto de 0)
+			glBindTexture(GL_TEXTURE_2D, colorTexId); // Bindear las texturas
+			glUniform1i(uColorTex, 0); // Las unimos con el sampler del shader
+		}
+		if (uEmiTex != -1)
+		{
+			glActiveTexture(GL_TEXTURE0 + 1); // Idem
+			glBindTexture(GL_TEXTURE_2D, emiTexId);
+			glUniform1i(uEmiTex, 1);
+		}
+
+		// -- Activamos el VAO del modelo que hemos cargado --
+		glBindVertexArray(vao);
+		glDrawElements(GL_TRIANGLES, cubeNTriangleIndex * 3, GL_UNSIGNED_INT, (void*)0); // Dibujamos el modelo cargado
+	*/
+
+	for (const Mesh& mesh : meshes) {
+		// -- Calculamos y subimos las matrices usadas por el shader --
+		glm::mat4 modelView = view * mesh.modelMat;
+		glm::mat4 modelViewProj = proj * view * mesh.modelMat;
+		glm::mat4 normal = glm::transpose(glm::inverse(modelView));
+
+		if (uModelViewMat != -1) // Comprobamos si están siendo usadas (distinto de -1)
+			glUniformMatrix4fv(uModelViewMat, 1, GL_FALSE, &(modelView[0][0])); // Pasamos el dato con el Id y el puntero al dato [0][0]. (Solo pasamos el primer elemento pq el programa sabe que coger después
+		if (uModelViewProjMat != -1) // Ídem
+			glUniformMatrix4fv(uModelViewProjMat, 1, GL_FALSE, &(modelViewProj[0][0]));
+		if (uNormalMat != -1) // Ídem
+			glUniformMatrix4fv(uNormalMat, 1, GL_FALSE, &(normal[0][0]));
+
+		// -- Cargamos texturas de la malla --
+		if (uColorTex != -1)
+		{
+			glActiveTexture(GL_TEXTURE0); // Identificador de textura activa (distinto de 0)
+			glBindTexture(GL_TEXTURE_2D, mesh.colorTex); // Bindear las texturas 
+			glUniform1i(uColorTex, 0); // Las unimos con el sampler del shader
+		}
+
+		if (uEmiTex != -1)
+		{
+			glActiveTexture(GL_TEXTURE0 + 1); // Ídem
+			glBindTexture(GL_TEXTURE_2D, mesh.emiTex);
+			glUniform1i(uEmiTex, 1);
+		}
+
+		glBindVertexArray(mesh.vao);
+		glDrawElements(GL_TRIANGLES, mesh.nIndex, GL_UNSIGNED_INT, (void*)0); // Dibujamos el modelo cargado
 	}
-	if (uEmiTex != -1)
-	{
-		glActiveTexture(GL_TEXTURE0 + 1); // Idem
-		glBindTexture(GL_TEXTURE_2D, emiTexId);
-		glUniform1i(uEmiTex, 1);
-	}
-
-	// -- Activamos el VAO del modelo que hemos cargado --
-	glBindVertexArray(vao);
-	glDrawElements(GL_TRIANGLES, cubeNTriangleIndex * 3, GL_UNSIGNED_INT, (void*)0); // Dibujamos el modelo cargado
 
 	// A partir de aqui, no hay ningún program shader activo -- pintado del objeto!!!! 
 	glUseProgram(NULL);
 	// En cada bucle, se activa y desactiva constantemente -- llama al 1, 2, 3... todos los que están cargados en la tarjeta gráfica y se les llama por su Id
 
 	// Mostrar doble FB por pantalla
-	// Mostrar doble FB por pantalla
 	glutSwapBuffers();
 }
 
 // ------- AJUSTE DEL VIEWPORT -------
-void resizeFunc(int width, int height){
+void resizeFunc(int width, int height) {
 	glViewport(0, 0, width, height);
 
 	//AJUSTAR EL ASPECT RATIO MEDIANTE MATRIZ DE PROYECCIÓN
@@ -493,21 +570,20 @@ void resizeFunc(int width, int height){
 }
 
 // ------- ÁNIMACIÓN -------
-void idleFunc(){
+void idleFunc() {
 
-	// -- Cambiamos la matriz de modelo --
-	model = glm::mat4(1.0f);
+	// -- Cambiamos la matriz de modelo (del cubo)--
 	static float angle = 0.0f;
 	angle = (angle > 3.141592f * 2.0f) ? 0 : angle + 0.01f;
 
-	model = glm::rotate(model, angle, glm::vec3(1.0f, 1.0f, 0.0f));
+	setModelMat(0, glm::rotate(glm::mat4(1.0f), angle, glm::vec3(1.0f, 1.0f, 0.0f)));
 
 	// -- Llamamos el evento de renderizado -- 
 	glutPostRedisplay();
 }
 
 // ------- BCs -------
-void keyboardFunc(unsigned char key, int x, int y){
+void keyboardFunc(unsigned char key, int x, int y) {
 
 	//MOVIMIENTO DE LA CÁMARA MEDIANTE TECLADO
 	float cameraSpeed = 0.5f; // Distancia que sumamos o restamos para mover la cámara
@@ -558,11 +634,11 @@ void keyboardFunc(unsigned char key, int x, int y){
 	upCam = glm::normalize(glm::cross(rightCam, frontCam));
 
 	// Actualizamos la matriz de vista
-	view = glm::lookAt(cameraPos, targetPos, upVector); 
+	view = glm::lookAt(cameraPos, targetPos, upVector);
 
 }
 
-void mouseFunc(int button, int state, int x, int y){
+void mouseFunc(int button, int state, int x, int y) {
 
 	if (button == 2) { //Clic derecho: solo está pulsado entre el botón abajo (state 0) y arriba (state 1)
 		rightClicPressed = (state == 0);
@@ -570,11 +646,11 @@ void mouseFunc(int button, int state, int x, int y){
 	}
 
 	if (state == GLUT_DOWN) {
-		if (button == 3) 
+		if (button == 3)
 			mouseWheelFunc(0, 1, x, y); // Rueda hacia abajo
-		
-		if (button == 4) 
-		mouseWheelFunc(0, -1, x, y); // Rueda hacia arriba
+
+		if (button == 4)
+			mouseWheelFunc(0, -1, x, y); // Rueda hacia arriba
 	}
 }
 
@@ -631,7 +707,7 @@ void mouseMoveFunc(int x, int y) {
 }
 
 void mouseWheelFunc(int wheel, int dir, int x, int y) {
-	
+
 	//ZOOM CON LA RUEDA DEL RATÓN
 	float zoomSpeed = 3.0f; //Ángulo que sumamos al hacer zoom
 
@@ -652,9 +728,9 @@ void mouseWheelFunc(int wheel, int dir, int x, int y) {
 }
 
 // ---------------------- CARGA DE OBJETOS ----------------------
-/*
 bool DoTheImportThing(const std::string& pFile, float valorEscalado, glm::vec3 position, glm::vec3 rotacion, const std::string& colorTex, const std::string& emiTex
 	, const std::string& normalTex, const std::string& specularTex, const std::string& auxiliarTex) {
+
 	// Declaramos sc como variable local
 	const aiScene* sc;
 
@@ -662,7 +738,6 @@ bool DoTheImportThing(const std::string& pFile, float valorEscalado, glm::vec3 p
 	sc = importer.ReadFile(pFile,
 		aiProcess_CalcTangentSpace |
 		aiProcess_Triangulate |
-		//aiProcess_GenSmoothNormals| ???
 		aiProcess_JoinIdenticalVertices |
 		aiProcess_SortByPType);
 
@@ -674,8 +749,10 @@ bool DoTheImportThing(const std::string& pFile, float valorEscalado, glm::vec3 p
 
 	std::cout << "Se han cargado " << sc->mNumMeshes << " mesh(es)" << std::endl;
 
-	// Un modelo puede tener varias mallas (una por material): las agrupamos para moverlas juntas
+	// Un modelo puede tener varias mallas (una por material): las agrupamos 
 	Model modelo;
+	modelo.boundsMin = glm::vec3(FLT_MAX);
+	modelo.boundsMax = glm::vec3(-FLT_MAX);
 
 	// Bucle de carga
 	for (unsigned int n = 0; n < sc->mNumMeshes; ++n) {
@@ -685,7 +762,7 @@ bool DoTheImportThing(const std::string& pFile, float valorEscalado, glm::vec3 p
 		if (mesh->mPrimitiveTypes != aiPrimitiveType_TRIANGLE) continue; //Ignora si hay alguna primitiva que no sea un triángulo
 
 		// Reserva memoria y cuando termina la reserva me devuelve un puntero. Fuerzo que ese puntero sea un unsigned int
-		faceArray = (unsigned int*)malloc(sizeof(unsigned int) * mesh->mNumFaces * 3); // *3 porque la cara es un triangulo
+		faceArray = (unsigned int*)malloc(sizeof(unsigned int) * mesh->mNumFaces * 3);
 		unsigned int faceIndex = 0;
 
 		float* vertexArray;
@@ -696,8 +773,7 @@ bool DoTheImportThing(const std::string& pFile, float valorEscalado, glm::vec3 p
 		if (mesh->HasFaces()) {
 			for (unsigned int t = 0; t < mesh->mNumFaces; ++t) {
 				const aiFace* face = &mesh->mFaces[t];
-				memcpy(&faceArray[faceIndex], face->mIndices, 3 *
-					sizeof(unsigned int));
+				memcpy(&faceArray[faceIndex], face->mIndices, 3 * sizeof(unsigned int));
 				faceIndex += 3;
 			}
 		}
@@ -714,6 +790,7 @@ bool DoTheImportThing(const std::string& pFile, float valorEscalado, glm::vec3 p
 			}
 		}
 
+		// Array de normales
 		float* normalArray = NULL;
 		if (mesh->HasNormals()) {
 			normalArray = (float*)malloc(sizeof(float) * mesh->mNumVertices * 3);
@@ -726,7 +803,7 @@ bool DoTheImportThing(const std::string& pFile, float valorEscalado, glm::vec3 p
 			}
 		}
 
-		//Coordenadas de textura: 2 valores (u, v) por vértice. Solo usamos el primer juego (el 0)
+		// Array de oordenadas de textura: 2 valores (u, v) por vértice. Solo usamos el primer juego (el 0)
 		float* texCoordArray = NULL;
 		if (mesh->HasTextureCoords(0)) {
 			texCoordArray = (float*)malloc(sizeof(float) * mesh->mNumVertices * 2);
@@ -736,27 +813,54 @@ bool DoTheImportThing(const std::string& pFile, float valorEscalado, glm::vec3 p
 			}
 		}
 
-		int id = IGlib::createObj(
+		// Array de tangentes 
+		float* tangentArray = NULL;
+		if (mesh->HasTangentsAndBitangents()) {
+			tangentArray = (float*)malloc(sizeof(float) * mesh->mNumVertices * 3);
+			for (unsigned int k = 0; k < mesh->mNumVertices; ++k) {
+				tangentArray[3 * k] = mesh->mTangents[k].x;
+				tangentArray[3 * k + 1] = mesh->mTangents[k].y;
+				tangentArray[3 * k + 2] = mesh->mTangents[k].z;
+			}
+		}
+
+		int id = createObj(
 			mesh->mNumFaces,
 			mesh->mNumVertices,
 			faceArray,
 			vertexArray,
-			0,
+			0, // color
 			normalArray,
-			texCoordArray
+			texCoordArray,
+			tangentArray
 		);
 
-		IGlib::addColorTex(id, colorTex.c_str()); //Textura de color (difusa) de todas las mallas del modelo
+		addColorTex(id, colorTex.c_str()); //Textura de color (difusa) de todas las mallas del modelo
 		if (!emiTex.empty())
-			IGlib::addEmissiveTex(id, emiTex.c_str());
+			addEmissiveTex(id, emiTex.c_str());
+		else
+			addEmissiveTex(id, texBlackDefault.c_str());
 		if (!normalTex.empty())
-			IGlib::addNormalTex(id, normalTex.c_str());
+			addNormalTex(id, normalTex.c_str());
+		else
+			addNormalTex(id, texNormalDefault.c_str());
 		if (!specularTex.empty())
-			IGlib::addSpecularTex(id, specularTex.c_str());
+			addSpecularTex(id, specularTex.c_str());
 		if (!auxiliarTex.empty())
-			IGlib::addAuxiliarTex(id, auxiliarTex.c_str());
+			addAuxiliarTex(id, auxiliarTex.c_str());
+		else
+			addAuxiliarTex(id, colorTex.c_str()); // Si no hay textura auxiliar, usamos el color (para la iluminación en el shader)
 
 		modelo.ids.push_back(id); //Guardamos el ID de cada malla
+
+		// Ampliamos la AABB local con los vértices de todas las mallas del modelo
+		if (mesh->HasPositions()) {
+			for (unsigned int k = 0; k < mesh->mNumVertices; ++k) {
+				glm::vec3 v(mesh->mVertices[k].x, mesh->mVertices[k].y, mesh->mVertices[k].z);
+				modelo.boundsMin = glm::min(modelo.boundsMin, v);
+				modelo.boundsMax = glm::max(modelo.boundsMax, v);
+			}
+		}
 	}
 
 	//Para que los objetos queden donde estaban, multiplicamos la posición por la escala y usamos traslación * rotación * escalado
@@ -770,7 +874,69 @@ bool DoTheImportThing(const std::string& pFile, float valorEscalado, glm::vec3 p
 	return true;
 }
 
+int createObj(unsigned int nTriangles, unsigned int nVertex,
+	const unsigned int* triangleIdx, const float* vertexPos,
+	const float* vertexColor = NULL, const float* vertexNormal = NULL,
+	const float* vertexTexCoord = NULL, const float* vertexTangent = NULL) {
 
+	Mesh m;
+	m.nIndex = nTriangles * 3;
+
+	glGenVertexArrays(1, &m.vao);
+	glBindVertexArray(m.vao);
+
+	// Se crea un VAO solo si el shader usa el atributo (loc != -1) y hay datos (no NULL)
+	auto attrib = [&](int loc, const float* data, int comps, unsigned int& vbo) {
+		if (loc == -1 || data == NULL) {
+			return;
+		}
+
+		glGenBuffers(1, &vbo);
+		glBindBuffer(GL_ARRAY_BUFFER, vbo);
+		glBufferData(GL_ARRAY_BUFFER, nVertex * comps * sizeof(float), data, GL_STATIC_DRAW);
+		glVertexAttribPointer(loc, comps, GL_FLOAT, GL_FALSE, 0, 0);
+		glEnableVertexAttribArray(loc);
+		};
+
+	attrib(inPos, vertexPos, 3, m.vbos[0]);
+	attrib(inColor, vertexColor, 3, m.vbos[1]);
+	attrib(inNormal, vertexNormal, 3, m.vbos[2]);
+	attrib(inTexCoord, vertexTexCoord, 2, m.vbos[3]);
+	attrib(inTangent, vertexTangent, 3, m.vbos[4]);
+
+	glGenBuffers(1, &m.vbos[5]);
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m.vbos[5]);
+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, m.nIndex * sizeof(unsigned int), triangleIdx, GL_STATIC_DRAW);
+
+	glBindVertexArray(0);
+
+	meshes.push_back(m);
+	return (int)meshes.size() - 1; // Id de la posición en el vector
+}
+
+void addColorTex(int id, const char* file) {
+	meshes[id].colorTex = loadTex(file);
+}
+
+void addEmissiveTex(int id, const char* file) {
+	meshes[id].emiTex = loadTex(file);
+}
+
+void addNormalTex(int id, const char* file) {
+	meshes[id].normalTex = loadTex(file);
+}
+
+void addSpecularTex(int id, const char* file) {
+	meshes[id].specularTex = loadTex(file);
+}
+
+void addAuxiliarTex(int id, const char* file) {
+	meshes[id].auxiliarTex = loadTex(file);
+}
+
+void setModelMat(int id, const glm::mat4& mat) {
+	meshes[id].modelMat = mat;
+}
 
 // ---------------------- MATRIZ DE MODELO ----------------------
 glm::mat4 modelMatrix(const Model& m) {
@@ -786,9 +952,36 @@ glm::mat4 modelMatrix(const Model& m) {
 void updateModel(const Model& m) {
 	glm::mat4 mat = modelMatrix(m);
 	for (size_t i = 0; i < m.ids.size(); ++i) //Todas las mallas del modelo comparten la misma matriz
-		IGlib::setModelMat(m.ids[i], mat);
+		setModelMat(m.ids[i], mat);
 }
-*/
 
+void createSkybox() {
+	// Copiamos los indices y los giramos (0,1,2 -> 0,2,1) para que las caras miren hacia dentro
+	std::vector<unsigned int> indices(cubeTriangleIndex, cubeTriangleIndex + cubeNTriangleIndex * 3);
+	for (size_t i = 0; i < indices.size(); i += 3)
+		std::swap(indices[i + 1], indices[i + 2]);
 
+	// Normales hacia dentro
+	std::vector<float> normales(cubeVertexNormal, cubeVertexNormal + cubeNVertex * 3);
+	for (float& n : normales)
+		n = -n;
 
+	int id = createObj(cubeNTriangleIndex, cubeNVertex, indices.data(),
+		cubeVertexPos, cubeVertexColor, normales.data(), cubeVertexTexCoord, cubeVertexTangent);
+
+	// Texturas 
+	addColorTex(id, texBlackDefault.c_str());
+	addAuxiliarTex(id, texBlackDefault.c_str());
+	addEmissiveTex(id, "../3D_assets/nightSky.png");
+	addSpecularTex(id, texBlackDefault.c_str());
+	addNormalTex(id, texNormalDefault.c_str());
+
+	Model caja;
+	caja.ids.push_back(id);
+	caja.position = glm::vec3(0.0f);
+	caja.rotation = glm::vec3(0.0f);
+	caja.scale = glm::vec3(15.0f);
+	caja.selectable = false; // No permitir que la skybox tape la selección de objetos
+	models.push_back(caja);
+	updateModel(caja);
+}
