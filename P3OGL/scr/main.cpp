@@ -36,6 +36,7 @@ unsigned int program;
 int uModelViewMat;
 int uModelViewProjMat;
 int uNormalMat;
+
 //Atributos 
 int inPos;
 int inColor;
@@ -43,29 +44,17 @@ int inNormal;
 int inTexCoord;
 int inTangent;
 
-// VARIABLES GLOBALES DE OBJETO
-//VAO 
-unsigned int vao;
-
-//VBOs que forman parte del objeto 
-unsigned int posVBO;
-unsigned int colorVBO;
-unsigned int normalVBO;
-unsigned int texCoordVBO;
-unsigned int triangleIndexVBO;
-
 // VARIABLES GLOBALES DE TEXTURAS
-// Texturas 
-unsigned int colorTexId;
-unsigned int emiTexId;
-
 // Texturas Uniform 
 int uColorTex;
 int uEmiTex;
+int uNormalTex;
+int uSpecularTex;
+int uAuxiliarTex;
 
 // VARIABLES PARA EL MOVIMIENTO DE CÁMARA
-glm::vec3 cameraPos = glm::vec3(0.0f, 0.0f, 6.0f); // Posición de la cámara en el espacio
-glm::vec3 targetPos = glm::vec3(0.0f, 0.0f, -1.0f); // Hacia donde mira la cámara
+glm::vec3 cameraPos = glm::vec3(0.0f, 1.0f, 4.0f); // Posición de la cámara en el espacio
+glm::vec3 targetPos = glm::vec3(0.0f, 1.0f, -1.0f); // Hacia donde mira la cámara
 glm::vec3 upVector = glm::vec3(0.0f, 1.0f, 0.0f); // Vector hacia arriba (eje Y positivo)
 
 float angHor = -90.0f; //Ángulo inicial de la cámara (horizontal). Comenzamos en -90 para que la cámara comience mirando hacia delante
@@ -85,7 +74,8 @@ bool rightClicPressed; // Detecta si se está pulsando el clic derecho para el mo
 float fov = 60.0f; //Ángulo inicial de visión
 float aspectRatio = 1; //Proporción de la ventana (ancho-alto)
 float nearPlane = 0.1f; // Plano near
-float farPlane = 20.0f; // Plano far 
+float farPlane = 30.0f; // Plano far 
+
 
 // VARIABLES PARA EL MANEJO DE MODELOS
 // Idenficadores de los objetos de la escena
@@ -95,7 +85,7 @@ int objId = -1;
 // De cada malla necesitamos sus datos
 struct Mesh {
 	unsigned int vao = 0;
-	unsigned int vbos[6] = { 0 };   // pos, color, normal, texCoord, tangent, índices
+	unsigned int vbos[6] = { 0 }; // pos, color, normal, texCoord, tangent, índices
 	unsigned int nIndex = 0;
 	unsigned int colorTex = 0, emiTex = 0, normalTex = 0, specularTex = 0, auxiliarTex = 0;
 	glm::mat4 modelMat = glm::mat4(1.0f);
@@ -120,11 +110,7 @@ struct Model {
 
 std::vector<Model> models; // Todos los modelos de la escena
 
-// Texturas por defecto, por si el objeto cargado no tiene
-const std::string texBlackDefault = "../3D_assets/blackDefault.png";
-const std::string texNormalDefault = "../3D_assets/normalDefault.png";
-
-//Variables que nos sirven para instanciar las luciernagas
+// Variables que nos sirven para instanciar las luciernagas
 struct FireflyModel {
 
 	glm::vec3 position;
@@ -142,8 +128,12 @@ struct FireflyModel {
 	
 };
 
-int fireflyIndex = -1; //indice base de la luciernaga
+int fireflyIndex = -1; // indice inicial de la luciernaga
 std::vector<FireflyModel> fireflies; //vector que contiene todas las instancias
+
+// Texturas por defecto, por si el objeto cargado no tiene
+const std::string texBlackDefault = "../3D_assets/blackDefault.png";
+const std::string texNormalDefault = "../3D_assets/normalDefault.png";
 
 
 // ---------------------- DECLARACIÓN DE FUNCIONES ----------------------
@@ -179,8 +169,8 @@ int createObj(unsigned int nTriangles, unsigned int nVertex,
 	const float* vertexTexCoord, const float* vertexTangent);
 
 // Funciones de matrices de modelo
-glm::mat4 modelMatrix(const Model& m); //Matriz de modelo
-void updateModel(const Model& m); //Envía la matriz de modelo a todas las mallas del modelo
+glm::mat4 modelMatrix(const Model& m); // Matriz de modelo
+void updateModel(const Model& m); // Envía la matriz de modelo a todas las mallas del modelo
 
 void addColorTex(int id, const char* file);
 void addEmissiveTex(int id, const char* file);
@@ -195,7 +185,7 @@ void createSkybox();
 //  ---------------------- FUNCIÓN MAIN  ---------------------- 
 int main(int argc, char** argv)
 {
-	std::locale::global(std::locale("spanish"));// acentos ;)
+	std::locale::global(std::locale("spanish")); // acentos ;)
 
 	initContext(argc, argv);
 	initOGL();
@@ -277,13 +267,32 @@ void initOGL() {
 
 // ------- DESTRUCCIÓN DE OBJETOS ------- 
 void destroy() {
-	// Borramos los shaders de la CPU
+	// -- Shaders --
 	glDetachShader(program, vshader); // De-bindeamos
 	glDetachShader(program, fshader);
 	glDeleteShader(vshader); // Borramos
 	glDeleteShader(fshader);
 	glDeleteProgram(program);
 
+	// -- Mallas: VAOs, BVOs y texturas de cada una --
+	glBindVertexArray(0); /////////////////////////
+	glBindBuffer(GL_ARRAY_BUFFER, 0); // De-bindeamos
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+
+	// Recorremos todas las mallas para ir eliminándolas
+	for (Mesh& mesh : meshes) {
+		glDeleteVertexArrays(1, &mesh.vao);
+		glDeleteBuffers(6, mesh.vbos); // El array se inicializó a 0. OpelGL ignorará los valores que se hayan quedado por defecto
+
+		unsigned int texs[5] = { mesh.colorTex, mesh.emiTex, mesh.normalTex, mesh.specularTex, mesh.auxiliarTex };
+		glDeleteTextures(5, texs);
+	}
+
+	// -- Vaciamos los vectores de la CPU --
+	meshes.clear();
+	models.clear(); 
+
+	/* DEPURACIÓN:
 	// Borramos los datos de la carga de modelo
 	glBindBuffer(GL_ARRAY_BUFFER, 0); // De-bindeamos
 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
@@ -299,6 +308,7 @@ void destroy() {
 	// Borramos los datos de las texturas
 	glDeleteTextures(1, &colorTexId);
 	glDeleteTextures(1, &emiTexId);
+	*/
 }
 
 // ------- INICIALIZACIÓN DE SHADER (tras haberlo podido leer) ------- 
@@ -358,6 +368,10 @@ void initShader(const char* vname, const char* fname) {
 	// Buscamos donde están la texturas 
 	uColorTex = glGetUniformLocation(program, "colorTex");
 	uEmiTex = glGetUniformLocation(program, "emiTex");
+	uNormalTex = glGetUniformLocation(program, "normalTex");
+	uSpecularTex = glGetUniformLocation(program, "specularTex");
+	uAuxiliarTex = glGetUniformLocation(program, "auxiliarTex");
+
 }
 
 // ------- CARGA DE OBJETOS ------- 
@@ -423,7 +437,7 @@ void initObj(){
 }
 */
 
-//método que añade luciernagas a la escena
+// Método que añade luciernagas a la escena
 void initFireflies(int count = 5) {
 	fireflies.clear();//limpia las instancias anteriores para crear las nuevas después
 	if (fireflyIndex < 0 || fireflyIndex >= (int)models.size()) return; //comprueba que el indice sea valido (-1)
@@ -461,6 +475,7 @@ void initFireflies(int count = 5) {
 }
 void initObj() {
 	// Carga de objetos
+	
 	// Moto
 	if (!DoTheImportThing("../3D_assets/Bike/Bike.obj", 0.7f, glm::vec3(0.3f, 0.0f, -1.0f), glm::vec3(0.0, -30.0, 0.0f), "../3D_assets/Bike/Bike_Textures/Bike_Atlas_BaseColor.png",
 		"../3D_assets/Bike/Bike_Textures/Bike_Atlas_Emissive.png", "../3D_assets/Bike/Bike_Textures/Bike_Atlas_Normal.png",
@@ -469,7 +484,7 @@ void initObj() {
 	if (!DoTheImportThing("../3D_assets/Firefly/Firefly.obj", 0.02f, glm::vec3(-1.0f, -1.0f, 0.0f), glm::vec3(0.0f), "../3D_assets/Firefly/Firefly_Textures/firefly_albedo.png",
 		"../3D_assets/Firefly/Firefly_Textures/firefly_emissive.png", "../3D_assets/Firefly/Firefly_Textures/firefly_normal.png",
 		"../3D_assets/Firefly/Firefly_Textures/firefly_bump.png", "../3D_assets/Firefly/Firefly_Textures/firefly_opacity.png")) exit(-1);
-		fireflyIndex = models.size() - 1;//variable que guarda el indice de luciernagas
+		fireflyIndex = models.size() - 1; // variable que guarda el indice de luciernagas
 	// Espada
 	if (!DoTheImportThing("../3D_assets/Sword/Sword.obj", 1.0f, glm::vec3(0.49f, 0.0f, -0.25f), glm::vec3(-10.0f, 0.0f, 15.0f), "../3D_assets/Sword/Sword_Textures/Espada_Diffuse.jpg",
 		"../3D_assets/Sword/Sword_Textures/Espada_Emissive.jpeg", "../3D_assets/Sword/Sword_Textures/Espada_Normal.jpg", "../3D_assets/Sword/Sword_Textures/Espada_Specular.jpg", "../3D_assets/Sword/Sword_Textures/Espada_Roughness.jpg")) exit(-1);
@@ -490,8 +505,6 @@ void initObj() {
 	
 
 }
-
-
 
 // ------- CONFIGURACIÓN DE SHADERS -------
 GLuint loadShader(const char* fileName, GLenum type) {
@@ -634,11 +647,29 @@ void renderFunc() {
 			glUniform1i(uColorTex, 0); // Las unimos con el sampler del shader
 		}
 
-		if (uEmiTex != -1)
+		if (uEmiTex != -1) // Ídem
 		{
-			glActiveTexture(GL_TEXTURE0 + 1); // Ídem
+			glActiveTexture(GL_TEXTURE0 + 1);
 			glBindTexture(GL_TEXTURE_2D, mesh.emiTex);
 			glUniform1i(uEmiTex, 1);
+		}
+
+		if (uNormalTex) { // Ídem
+			glActiveTexture(GL_TEXTURE0 + 2);
+			glBindTexture(GL_TEXTURE_2D, mesh.normalTex);
+			glUniform1i(uNormalTex, 2);
+		}
+
+		if (uSpecularTex) { // Ídem
+			glActiveTexture(GL_TEXTURE0 + 3);
+			glBindTexture(GL_TEXTURE_2D, mesh.specularTex);
+			glUniform1i(uEmiTex, 3);
+		}
+
+		if (uAuxiliarTex) { // Ídem
+			glActiveTexture(GL_TEXTURE0 + 4);
+			glBindTexture(GL_TEXTURE_2D, mesh.auxiliarTex);
+			glUniform1i(uEmiTex, 4);
 		}
 
 		glBindVertexArray(mesh.vao);
@@ -660,14 +691,36 @@ void renderFunc() {
 		if (uEmiTex != -1)
 		{
 			glActiveTexture(GL_TEXTURE0 + 1); // Ídem
-			glBindTexture(GL_TEXTURE_2D, fireflyMesh.emiTex);//emiTex compartida
+			glBindTexture(GL_TEXTURE_2D, fireflyMesh.emiTex); // emiTex compartida
 			glUniform1i(uEmiTex, 1);
 		}
+
+		if (uNormalTex != -1)
+		{
+			glActiveTexture(GL_TEXTURE0 + 2); // Ídem
+			glBindTexture(GL_TEXTURE_2D, fireflyMesh.normalTex); // normalTex compartida
+			glUniform1i(uEmiTex, 2);
+		}
+
+		if (uSpecularTex != -1)
+		{
+			glActiveTexture(GL_TEXTURE0 + 3); // Ídem
+			glBindTexture(GL_TEXTURE_2D, fireflyMesh.specularTex); // specularTex compartida
+			glUniform1i(uEmiTex, 3);
+		}
+
+		if (uAuxiliarTex != -1)
+		{
+			glActiveTexture(GL_TEXTURE0 + 4); // Ídem
+			glBindTexture(GL_TEXTURE_2D, fireflyMesh.auxiliarTex); // auxiliarTex compartida
+			glUniform1i(uEmiTex, 4);
+		}
+		
 		
 		for (const FireflyModel& obj : fireflies) {
-			glm::mat4 modelView = view * obj.model;//se crea la modelView de esta copia
+			glm::mat4 modelView = view * obj.model; //se crea la modelView de esta copia
 			glm::mat4 modelViewProj = proj * view * obj.model; //se crea la modelViewProj de esta copia
-			glm::mat4 normal = glm::transpose(glm::inverse(modelView));//la matriz de normales
+			glm::mat4 normal = glm::transpose(glm::inverse(modelView)); //la matriz de normales
 
 			if (uModelViewMat != -1)
 				glUniformMatrix4fv(uModelViewMat, 1, GL_FALSE, &(modelView[0][0]));
@@ -676,10 +729,11 @@ void renderFunc() {
 			if (uNormalMat != -1)
 				glUniformMatrix4fv(uNormalMat, 1, GL_FALSE, &(normal[0][0]));
 		
-			glDrawElements(GL_TRIANGLES, fireflyMesh.nIndex, GL_UNSIGNED_INT, (void*)0);//dibuja los elementos con la nueva model
+			glDrawElements(GL_TRIANGLES, fireflyMesh.nIndex, GL_UNSIGNED_INT, (void*)0); // dibuja los elementos con la nueva model
 		}
 
 	}
+
 	// A partir de aqui, no hay ningún program shader activo -- pintado del objeto!!!! 
 	glUseProgram(NULL);
 	// En cada bucle, se activa y desactiva constantemente -- llama al 1, 2, 3... todos los que están cargados en la tarjeta gráfica y se les llama por su Id
@@ -983,20 +1037,20 @@ bool DoTheImportThing(const std::string& pFile, float valorEscalado, glm::vec3 p
 		);
 
 		addColorTex(id, colorTex.c_str()); //Textura de color (difusa) de todas las mallas del modelo
-		if (!emiTex.empty())
+		if (!emiTex.empty()) // Si no hay textura de emisivas, se usa una por defecto
 			addEmissiveTex(id, emiTex.c_str());
 		else
 			addEmissiveTex(id, texBlackDefault.c_str());
-		if (!normalTex.empty())
+		if (!normalTex.empty()) // Ídem para normales
 			addNormalTex(id, normalTex.c_str());
 		else
 			addNormalTex(id, texNormalDefault.c_str());
-		if (!specularTex.empty())
+		if (!specularTex.empty()) // Ídem para especular
 			addSpecularTex(id, specularTex.c_str());
-		if (!auxiliarTex.empty())
+		if (!auxiliarTex.empty()) // Si no hay textura auxiliar, usamos el color (para la iluminación en el shader)
 			addAuxiliarTex(id, auxiliarTex.c_str());
 		else
-			addAuxiliarTex(id, colorTex.c_str()); // Si no hay textura auxiliar, usamos el color (para la iluminación en el shader)
+			addAuxiliarTex(id, colorTex.c_str());
 
 		modelo.ids.push_back(id); //Guardamos el ID de cada malla
 
@@ -1016,7 +1070,7 @@ bool DoTheImportThing(const std::string& pFile, float valorEscalado, glm::vec3 p
 	modelo.scale = glm::vec3(valorEscalado, valorEscalado, valorEscalado);
 
 	models.push_back(modelo);
-	updateModel(modelo); //dibuja el objeto en la posicion y escalado que se le ha dado antes
+	updateModel(modelo); // Dibuja el objeto en la posicion y escalado que se le ha dado antes
 
 	return true;
 }
@@ -1043,7 +1097,8 @@ int createObj(unsigned int nTriangles, unsigned int nVertex,
 		glBufferData(GL_ARRAY_BUFFER, nVertex * comps * sizeof(float), data, GL_STATIC_DRAW);
 		glVertexAttribPointer(loc, comps, GL_FLOAT, GL_FALSE, 0, 0);
 		glEnableVertexAttribArray(loc);
-		};
+
+	};
 
 	attrib(inPos, vertexPos, 3, m.vbos[0]);
 	attrib(inColor, vertexColor, 3, m.vbos[1]);
