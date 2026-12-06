@@ -86,9 +86,9 @@ int objId = -1;
 struct Mesh {
 	unsigned int vao = 0;
 	unsigned int vbos[6] = { 0 }; // pos, color, normal, texCoord, tangent, índices
-	unsigned int nIndex = 0;
-	unsigned int colorTex = 0, emiTex = 0, normalTex = 0, specularTex = 0, auxiliarTex = 0;
-	glm::mat4 modelMat = glm::mat4(1.0f);
+	unsigned int nIndex = 0; // Número de vértices (índices)
+	unsigned int colorTex = 0, emiTex = 0, normalTex = 0, specularTex = 0, auxiliarTex = 0; // Texturas
+	glm::mat4 modelMat = glm::mat4(1.0f); // Matriz de modelo
 };
 
 std::vector<Mesh> meshes; // Array de meshes
@@ -275,7 +275,6 @@ void destroy() {
 	glDeleteProgram(program);
 
 	// -- Mallas: VAOs, BVOs y texturas de cada una --
-	glBindVertexArray(0); /////////////////////////
 	glBindBuffer(GL_ARRAY_BUFFER, 0); // De-bindeamos
 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
 
@@ -291,24 +290,6 @@ void destroy() {
 	// -- Vaciamos los vectores de la CPU --
 	meshes.clear();
 	models.clear(); 
-
-	/* DEPURACIÓN:
-	// Borramos los datos de la carga de modelo
-	glBindBuffer(GL_ARRAY_BUFFER, 0); // De-bindeamos
-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
-	if (inPos != -1) glDeleteBuffers(1, &posVBO); // eliminación de los buffers con los VBOs
-	if (inColor != -1) glDeleteBuffers(1, &colorVBO);
-	if (inNormal != -1) glDeleteBuffers(1, &normalVBO);
-	if (inTexCoord != -1) glDeleteBuffers(1, &texCoordVBO);
-	glDeleteBuffers(1, &triangleIndexVBO);
-
-	glBindVertexArray(0);
-	glDeleteVertexArrays(1, &vao); // Lo borramos
-
-	// Borramos los datos de las texturas
-	glDeleteTextures(1, &colorTexId);
-	glDeleteTextures(1, &emiTexId);
-	*/
 }
 
 // ------- INICIALIZACIÓN DE SHADER (tras haberlo podido leer) ------- 
@@ -332,7 +313,7 @@ void initShader(const char* vname, const char* fname) {
 	// -- Enlazar los shaders -- 
 	glLinkProgram(program);
 
-	// -- Comprobar que se han unido--
+	// -- Comprobar que se han unido --
 	int linked;
 	glGetProgramiv(program, GL_LINK_STATUS, &linked); // Devuelve 0 si hay error
 
@@ -375,68 +356,6 @@ void initShader(const char* vname, const char* fname) {
 }
 
 // ------- CARGA DE OBJETOS ------- 
-/*
---> DEPURACIÓN: ESTO LUEGO SE BORRA; LO DEJO AQUI PORQUE ME HACE FALTA PA UNA COSITA
-void initObj(){ 
-	// -- Creamos un VAO y lo enlazamos --
-	glGenVertexArrays(1, &vao);
-	glBindVertexArray(vao);
-
-	// -- Creamos y configuramos los atributos de la malla --
-	if (inPos != -1) // Si no tego ID de pos, es que no se usa (por lo que no creamos un buffer). Si es != 1 es que se ha creado
-	{
-		glGenBuffers(1, &posVBO); // Creamos buffer
-		glBindBuffer(GL_ARRAY_BUFFER, posVBO); // BiNdeamos el buffer con el array de posiciones
-		glBufferData(GL_ARRAY_BUFFER, cubeNVertex * sizeof(float) * 3, cubeVertexPos, GL_STATIC_DRAW); // Creamos el array de triángulos en el buffer
-		glVertexAttribPointer(inPos, 3, GL_FLOAT, GL_FALSE, 0, 0); // (Hint) Solo de lectura, con el id de inPos, de cuantos elementos consta, de que tipo (float)...
-		glEnableVertexAttribArray(inPos); //
-	}
-
-	if (inColor != -1) // Idem para color
-	{
-		glGenBuffers(1, &colorVBO);
-		glBindBuffer(GL_ARRAY_BUFFER, colorVBO);
-		glBufferData(GL_ARRAY_BUFFER, cubeNVertex * sizeof(float) * 3,
-			cubeVertexColor, GL_STATIC_DRAW);
-		glVertexAttribPointer(inColor, 3, GL_FLOAT, GL_FALSE, 0, 0);
-		glEnableVertexAttribArray(inColor);
-	}
-
-	if (inNormal != -1) // Idem para normales
-	{
-		glGenBuffers(1, &normalVBO);
-		glBindBuffer(GL_ARRAY_BUFFER, normalVBO);
-		glBufferData(GL_ARRAY_BUFFER, cubeNVertex * sizeof(float) * 3,
-			cubeVertexNormal, GL_STATIC_DRAW);
-		glVertexAttribPointer(inNormal, 3, GL_FLOAT, GL_FALSE, 0, 0);
-		glEnableVertexAttribArray(inNormal);
-	}
-
-	if (inTexCoord != -1) // Idem para coord de texturas
-	{
-		glGenBuffers(1, &texCoordVBO);
-		glBindBuffer(GL_ARRAY_BUFFER, texCoordVBO);
-		glBufferData(GL_ARRAY_BUFFER, cubeNVertex * sizeof(float) * 2,
-			cubeVertexTexCoord, GL_STATIC_DRAW);
-		glVertexAttribPointer(inTexCoord, 2, GL_FLOAT, GL_FALSE, 0, 0);
-		glEnableVertexAttribArray(inTexCoord);
-	}
-
-	// -- Creamos la lista de índices --
-	glGenBuffers(1, &triangleIndexVBO);
-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, triangleIndexVBO);
-	glBufferData(GL_ELEMENT_ARRAY_BUFFER, cubeNTriangleIndex * sizeof(unsigned int) * 3, cubeTriangleIndex, GL_STATIC_DRAW);
-
-	// -- Inicializamos matriz de modelo
-	model = glm::mat4(1.0f);
-
-	// -- TEXTURAS --
-	// -- Cargamos las texturas --
-	colorTexId = loadTex("../img/color2.png");
-	emiTexId = loadTex("../img/emissive.png");
-}
-*/
-
 // Método que añade luciernagas a la escena
 void initFireflies(int count = 5) {
 	fireflies.clear();//limpia las instancias anteriores para crear las nuevas después
@@ -497,6 +416,7 @@ void initObj() {
 	// Caja de cielo
 	
 	createSkybox();
+
 	initFireflies(5);//llamada al método para añadir los obj
 
 	// DEPURACIÓN: exit(-1) para que se cierre el programa al fallar una carga. Para que sea más limpio podríamos cambiar el initObj para que devuelva un bool, y en el main poner que si !initObj que salga un error en consola y se cierre el programa. 
@@ -594,39 +514,7 @@ void renderFunc() {
 	glUseProgram(program);
 
 	// ------- RENDERIZADO DE MODELO (de todas las mallas) -------
-		/*
-		// -- Calculamos y subimos las matrices usadas por el shader --
-		glm::mat4 modelView = view * model;
-		glm::mat4 modelViewProj = proj * view * model;
-		glm::mat4 normal = glm::transpose(glm::inverse(modelView));
-
-		if (uModelViewMat != -1) // Comprobamos si están siendo usadas (distinto de -1)
-			glUniformMatrix4fv(uModelViewMat, 1, GL_FALSE, &(modelView[0][0])); // Pasamos el dato con el Id y el puntero al dato [0][0]. (Solo pasamos el primer elemento pq el programa sabe que coger después
-		if (uModelViewProjMat != -1) // Idem
-			glUniformMatrix4fv(uModelViewProjMat, 1, GL_FALSE, &(modelViewProj[0][0]));
-		if (uNormalMat != -1) // Idem
-			glUniformMatrix4fv(uNormalMat, 1, GL_FALSE, &(normal[0][0]));
-
-		// Cargamos las texturas (usamos solo dos, 0 y 0+1)
-		if (uColorTex != -1)
-		{
-			glActiveTexture(GL_TEXTURE0); // Identificador de textura activa (distinto de 0)
-			glBindTexture(GL_TEXTURE_2D, colorTexId); // Bindear las texturas
-			glUniform1i(uColorTex, 0); // Las unimos con el sampler del shader
-		}
-		if (uEmiTex != -1)
-		{
-			glActiveTexture(GL_TEXTURE0 + 1); // Idem
-			glBindTexture(GL_TEXTURE_2D, emiTexId);
-			glUniform1i(uEmiTex, 1);
-		}
-
-		// -- Activamos el VAO del modelo que hemos cargado --
-		glBindVertexArray(vao);
-		glDrawElements(GL_TRIANGLES, cubeNTriangleIndex * 3, GL_UNSIGNED_INT, (void*)0); // Dibujamos el modelo cargado
-	*/
-
-	for (const Mesh& mesh : meshes) {
+	for (const Mesh& mesh : meshes) { // Recorremos todas las mallas
 		// -- Calculamos y subimos las matrices usadas por el shader --
 		glm::mat4 modelView = view * mesh.modelMat;
 		glm::mat4 modelViewProj = proj * view * mesh.modelMat;
@@ -966,7 +854,7 @@ bool DoTheImportThing(const std::string& pFile, float valorEscalado, glm::vec3 p
 		faceArray = (unsigned int*)malloc(sizeof(unsigned int) * mesh->mNumFaces * 3);
 		unsigned int faceIndex = 0;
 
-		float* vertexArray;
+		float* vertexArray = NULL;
 		unsigned int vertexIndex = 0;
 		unsigned int normalIndex = 0;
 
@@ -1025,6 +913,7 @@ bool DoTheImportThing(const std::string& pFile, float valorEscalado, glm::vec3 p
 			}
 		}
 
+		// Creamos el objeto
 		int id = createObj(
 			mesh->mNumFaces,
 			mesh->mNumVertices,
@@ -1035,6 +924,13 @@ bool DoTheImportThing(const std::string& pFile, float valorEscalado, glm::vec3 p
 			texCoordArray,
 			tangentArray
 		);
+
+		// Liberamos la memoria dado que los datos ya se han copiado a la GPU
+		free(faceArray);
+		free(vertexArray);
+		free(normalArray);
+		free(texCoordArray);
+		free(tangentArray);
 
 		addColorTex(id, colorTex.c_str()); //Textura de color (difusa) de todas las mallas del modelo
 		if (!emiTex.empty()) // Si no hay textura de emisivas, se usa una por defecto
@@ -1081,33 +977,35 @@ int createObj(unsigned int nTriangles, unsigned int nVertex,
 	const float* vertexTexCoord = NULL, const float* vertexTangent = NULL) {
 
 	Mesh m;
-	m.nIndex = nTriangles * 3;
+	m.nIndex = nTriangles * 3; // Cada vértice será el número de triángulos * 3
 
+	// Generamos y enlazamos el vao de la malla
 	glGenVertexArrays(1, &m.vao);
 	glBindVertexArray(m.vao);
 
-	// Se crea un VAO solo si el shader usa el atributo (loc != -1) y hay datos (no NULL)
+	// Para cada atributo se creará un buffer solo si el shader usa el atributo (loc != -1) y hay datos (no NULL)
 	auto attrib = [&](int loc, const float* data, int comps, unsigned int& vbo) {
 		if (loc == -1 || data == NULL) {
 			return;
 		}
 
-		glGenBuffers(1, &vbo);
-		glBindBuffer(GL_ARRAY_BUFFER, vbo);
-		glBufferData(GL_ARRAY_BUFFER, nVertex * comps * sizeof(float), data, GL_STATIC_DRAW);
-		glVertexAttribPointer(loc, comps, GL_FLOAT, GL_FALSE, 0, 0);
-		glEnableVertexAttribArray(loc);
+		glGenBuffers(1, &vbo); // Crea un buffer vacío
+		glBindBuffer(GL_ARRAY_BUFFER, vbo); // Enlaza el buffer creado
+		glBufferData(GL_ARRAY_BUFFER, nVertex * comps * sizeof(float), data, GL_STATIC_DRAW); // Copia los datos de la CPU en la GPU. Tamaño = Vértices * componentes * 4 bytes
+		glVertexAttribPointer(loc, comps, GL_FLOAT, GL_FALSE, 0, 0); // El atributo loc lee comps por vértice del buffer bindenado hasta ahora
+		glEnableVertexAttribArray(loc); // Activamos el canal para que el shader lo peuda leer
 
 	};
 
-	attrib(inPos, vertexPos, 3, m.vbos[0]);
+	// -- Atributos a leer para crear buffers --
+	attrib(inPos, vertexPos, 3, m.vbos[0]); // loc = inPos (localización); data = vertexPos (si tiene datos en el shader se usa); comps = 3 (número de componentes, es un vec3)
 	attrib(inColor, vertexColor, 3, m.vbos[1]);
 	attrib(inNormal, vertexNormal, 3, m.vbos[2]);
-	attrib(inTexCoord, vertexTexCoord, 2, m.vbos[3]);
+	attrib(inTexCoord, vertexTexCoord, 2, m.vbos[3]); // aquí comps = 2 porque solo son 2 coordenadas
 	attrib(inTangent, vertexTangent, 3, m.vbos[4]);
 
-	glGenBuffers(1, &m.vbos[5]);
-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m.vbos[5]);
+	glGenBuffers(1, &m.vbos[5]); // Posición 5 = índices
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m.vbos[5]); 
 	glBufferData(GL_ELEMENT_ARRAY_BUFFER, m.nIndex * sizeof(unsigned int), triangleIdx, GL_STATIC_DRAW);
 
 	glBindVertexArray(0);
@@ -1150,13 +1048,13 @@ glm::mat4 modelMatrix(const Model& m) {
 	return mat;
 }
 
-
 void updateModel(const Model& m) {
 	glm::mat4 mat = modelMatrix(m);
 	for (size_t i = 0; i < m.ids.size(); ++i) //Todas las mallas del modelo comparten la misma matriz
 		setModelMat(m.ids[i], mat);
 }
 
+// ---------------------- SKYBOX ----------------------
 void createSkybox() {
 	// Copiamos los indices y los giramos (0,1,2 -> 0,2,1) para que las caras miren hacia dentro
 	std::vector<unsigned int> indices(cubeTriangleIndex, cubeTriangleIndex + cubeNTriangleIndex * 3);
