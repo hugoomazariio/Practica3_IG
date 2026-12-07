@@ -82,54 +82,46 @@ float farPlane = 30.0f; // Plano far
 int objId = -1;
 
 // Modelos cargados
-// De cada malla necesitamos sus datos
+// -- MALLA
 struct Mesh {
 	unsigned int vao = 0;
 	unsigned int vbos[6] = { 0 }; // pos, color, normal, texCoord, tangent, índices
 	unsigned int nIndex = 0; // Número de vértices (índices)
 	unsigned int colorTex = 0, emiTex = 0, normalTex = 0, specularTex = 0, auxiliarTex = 0; // Texturas
-	glm::mat4 modelMat = glm::mat4(1.0f); // Matriz de modelo
 };
 
 std::vector<Mesh> meshes; // Array de meshes
 
+// -- INSTANCIA
+struct Instance {
+	glm::vec3 position = glm::vec3(0.0f); // Posición de la luciérnaga en el frame actual
+	glm::vec3 scale = glm::vec3(1.0f);
+	glm::vec3 rotation = glm::vec3(0.0f);
+
+	glm::vec3 originalPosition = glm::vec3(0.0f); // Punto de anclaje de la órbita (en el caso de la luciérnaga)
+
+	glm::mat4 modelMat = glm::mat4(1.0f); // Matriz de modelo
+};
+
+// -- MODELO
 // Un modelo cargado puede tener varias mallas (una por material), así que se guardan todas juntas
 struct Model {
 	std::vector<int> ids; // Todas las mallas de un mismo modelo; apuntan al vector de mallas
-	glm::vec3 position;   // Posición actual
-	glm::vec3 scale;      // Escala actual
-	glm::vec3 rotation;   // Rotación base de la práctica 2 (ángulos de Euler en grados)
+	std::vector<Instance> instances; // Copias del modelos (cada una con su matriz model)
 
+	/*
 	glm::mat4 editRotation = glm::mat4(1.0f); // Giros del editor sobre los ejes locales
 	glm::vec3 originalPosition = glm::vec3(0.0f);
 	float originalScale = 1.0f;
 	glm::vec3 boundsMin = glm::vec3(FLT_MAX);  // Caja en espacio local
 	glm::vec3 boundsMax = glm::vec3(-FLT_MAX);
 	bool selectable = true; // La skybox no se debe poder seleccionar
+	*/
 };
 
 std::vector<Model> models; // Todos los modelos de la escena
 
-// Variables que nos sirven para instanciar las luciernagas
-struct FireflyModel {
-
-	glm::vec3 position;
-	glm::vec3 scale;
-	glm::vec3 rotation;
-	glm::mat4 model; //matriz model
-
-	glm::vec3 orbitCenter; //es el centro de la orbita
-	float radiusX; //radio x
-	float radiusZ; //radio Z
-	float flyHeight; //altura de vuelo
-	float movementHeight; // es la amplitus del movimiento
-	float speed; //velocidad orbital
-	float phase; //fase para repartir a las luciernagas
-	
-};
-
-int fireflyIndex = -1; // indice inicial de la luciernaga
-std::vector<FireflyModel> fireflies; //vector que contiene todas las instancias
+int fireflyIndex = -1; // Índice inicial de la luciernaga
 
 // Texturas por defecto, por si el objeto cargado no tiene
 const std::string texBlackDefault = "../3D_assets/blackDefault.png";
@@ -165,19 +157,23 @@ bool DoTheImportThing(const std::string& pFile, float valorEscalado, glm::vec3 p
 
 int createObj(unsigned int nTriangles, unsigned int nVertex,
 	const unsigned int* triangleIdx, const float* vertexPos,
-	const float* vertexColor, const float* vertexNormal,
-	const float* vertexTexCoord, const float* vertexTangent);
+	const float* vertexColor = NULL, const float* vertexNormal = NULL,
+	const float* vertexTexCoord = NULL, const float* vertexTangent = NULL);
 
-// Funciones de matrices de modelo
-glm::mat4 modelMatrix(const Model& m); // Matriz de modelo
-void updateModel(const Model& m); // Envía la matriz de modelo a todas las mallas del modelo
-
+// Funciones de texturas
 void addColorTex(int id, const char* file);
 void addEmissiveTex(int id, const char* file);
 void addNormalTex(int id, const char* file);
 void addSpecularTex(int id, const char* file);
 void addAuxiliarTex(int id, const char* file);
-void setModelMat(int id, const glm::mat4& mat);
+
+// Funciones de matrices de modelo
+glm::mat4 modelMatrix(const Instance& inst); // Matriz de modelo
+void updateModel(Model& m); // Envía la matriz de modelo a todas las mallas del modelo (instancias incluidas)
+void updateInstance(Instance& inst); // Recalcula la matriz de una instancia
+
+// Función de instanciación
+int createInstance(int modelIndex, glm::vec3 pos);
 
 // Creación de una skybox de cielo
 void createSkybox();
@@ -281,7 +277,7 @@ void destroy() {
 	// Recorremos todas las mallas para ir eliminándolas
 	for (Mesh& mesh : meshes) {
 		glDeleteVertexArrays(1, &mesh.vao);
-		glDeleteBuffers(6, mesh.vbos); // El array se inicializó a 0. OpelGL ignorará los valores que se hayan quedado por defecto
+		glDeleteBuffers(6, mesh.vbos); // El array se inicializó a 0. OpenGL ignorará los valores que se hayan quedado por defecto
 
 		unsigned int texs[5] = { mesh.colorTex, mesh.emiTex, mesh.normalTex, mesh.specularTex, mesh.auxiliarTex };
 		glDeleteTextures(5, texs);
@@ -289,7 +285,7 @@ void destroy() {
 
 	// -- Vaciamos los vectores de la CPU --
 	meshes.clear();
-	models.clear(); 
+	models.clear();
 }
 
 // ------- INICIALIZACIÓN DE SHADER (tras haberlo podido leer) ------- 
@@ -356,54 +352,12 @@ void initShader(const char* vname, const char* fname) {
 }
 
 // ------- CARGA DE OBJETOS ------- 
-// Método que añade luciernagas a la escena
-void initFireflies(int count = 5) {
-	fireflies.clear();//limpia las instancias anteriores para crear las nuevas después
-	if (fireflyIndex < 0 || fireflyIndex >= (int)models.size()) return; //comprueba que el indice sea valido (-1)
 
-	const Model& baseFirefly = models[fireflyIndex];//el modelo que usa de referencia
-	std::random_device rd; //semilla aleatoriss
-	std::mt19937 gen(rd()); //es un generador random
-	std::uniform_real_distribution<float> rand01(0.0f, 1.0f); //los numeros aleatorios van de 0 a 1
-
-	glm::vec3 center(-0.4f, 0.4f, -0.8f);//es el centro desde donde orbitan los obj
-	float baseScale = 0.02f;// el tamaño de la escala
-
-	for (int i = 0; i < count; ++i) {
-		float randomNum = rand01(gen); //numero aleatorio entre 0 y 1
-
-		FireflyModel obj;
-		obj.orbitCenter = center;
-		obj.radiusX = 0.6f + 1.2f * rand01(gen);//el valor del radio de X multiplicado por un numero aleatorio
-		obj.radiusZ = 0.6f + 1.2f * rand01(gen); //el valor del radio de z multiplicado por el num aleatorio
-
-		obj.speed = 0.5f + 1.8f * randomNum;//velocidad aleatoria
-		obj.flyHeight = 0.15f + 1.3f * randomNum; //la altura de vuelo
-		obj.movementHeight = 0.10f + 0.30f * rand01(gen);//la amplitud del movimiento
-		obj.phase = (2.0f * 3.1415 * i) / count + 0.5f * rand01(gen);//ayuda a situar a los obj en distintos puntos
-
-		obj.position = glm::vec3(obj.orbitCenter.x + obj.radiusX, obj.flyHeight, obj.orbitCenter.z);//posicion de los obj
-		obj.rotation = glm::vec3(0.0f); //rotacion
-		obj.scale = glm::vec3(baseScale); //escala
-		obj.model = glm::mat4(1.0f);//nueva matriz model
-
-		fireflies.push_back(obj);//va añadiendo instancias al vector
-	}
-
-
-}
 void initObj() {
-	// Carga de objetos
-	
 	// Moto
 	if (!DoTheImportThing("../3D_assets/Bike/Bike.obj", 0.7f, glm::vec3(0.3f, 0.0f, -1.0f), glm::vec3(0.0, -30.0, 0.0f), "../3D_assets/Bike/Bike_Textures/Bike_Atlas_BaseColor.png",
 		"../3D_assets/Bike/Bike_Textures/Bike_Atlas_Emissive.png", "../3D_assets/Bike/Bike_Textures/Bike_Atlas_Normal.png",
 		"../3D_assets/Bike/Bike_Textures/Bike_Atlas_Specular.png", "../3D_assets/Bike/Bike_Textures/Bike_Atlas_Roughness.png")) exit(-1);
-	// Luciernaga
-	if (!DoTheImportThing("../3D_assets/Firefly/Firefly.obj", 0.02f, glm::vec3(-1.0f, -1.0f, 0.0f), glm::vec3(0.0f), "../3D_assets/Firefly/Firefly_Textures/firefly_albedo.png",
-		"../3D_assets/Firefly/Firefly_Textures/firefly_emissive.png", "../3D_assets/Firefly/Firefly_Textures/firefly_normal.png",
-		"../3D_assets/Firefly/Firefly_Textures/firefly_bump.png", "../3D_assets/Firefly/Firefly_Textures/firefly_opacity.png")) exit(-1);
-		fireflyIndex = models.size() - 1; // variable que guarda el indice de luciernagas
 	// Espada
 	if (!DoTheImportThing("../3D_assets/Sword/Sword.obj", 1.0f, glm::vec3(0.49f, 0.0f, -0.25f), glm::vec3(-10.0f, 0.0f, 15.0f), "../3D_assets/Sword/Sword_Textures/Espada_Diffuse.jpg",
 		"../3D_assets/Sword/Sword_Textures/Espada_Emissive.jpeg", "../3D_assets/Sword/Sword_Textures/Espada_Normal.jpg", "../3D_assets/Sword/Sword_Textures/Espada_Specular.jpg", "../3D_assets/Sword/Sword_Textures/Espada_Roughness.jpg")) exit(-1);
@@ -413,17 +367,23 @@ void initObj() {
 	// Arbusto
 	if (!DoTheImportThing("../3D_assets/Bush/bush.obj", 0.8f, glm::vec3(-0.4f, 0.0f, -2.5f), glm::vec3(0.0f, 0.0f, 0.0f), "../3D_assets/Bush/Bush_Textures/bush_diffuse.png",
 		"", "../3D_assets/Bush/Bush_Textures/bush_normal.png", "../3D_assets/Bush/Bush_Textures/bush_specular.png", "")) exit(-1);
+
+	// Luciernagas
+	// 1. Carga del modelo base
+	if (!DoTheImportThing("../3D_assets/Firefly/Firefly.obj", 0.02f, glm::vec3(-1.0f, -1.0f, 0.0f), glm::vec3(0.0f), "../3D_assets/Firefly/Firefly_Textures/firefly_albedo.png",
+		"../3D_assets/Firefly/Firefly_Textures/firefly_emissive.png", "../3D_assets/Firefly/Firefly_Textures/firefly_normal.png",
+		"../3D_assets/Firefly/Firefly_Textures/firefly_bump.png", "../3D_assets/Firefly/Firefly_Textures/firefly_opacity.png")) exit(-1);
+	fireflyIndex = models.size() - 1; // variable que guarda el índice de luciernaga
+
+	// 2. Creación de instancias de las luciérnagas
+	createInstance(fireflyIndex, glm::vec3(1.0f, 0.5f, -2.0f));
+	createInstance(fireflyIndex, glm::vec3(-2.0f, 1.0f, -1.0f));
+	createInstance(fireflyIndex, glm::vec3(0.5f, 1.5f, 1.0f));
+
 	// Caja de cielo
-	
 	createSkybox();
 
-	initFireflies(5);//llamada al método para añadir los obj
-
 	// DEPURACIÓN: exit(-1) para que se cierre el programa al fallar una carga. Para que sea más limpio podríamos cambiar el initObj para que devuelva un bool, y en el main poner que si !initObj que salga un error en consola y se cierre el programa. 
-
-	
-	
-
 }
 
 // ------- CONFIGURACIÓN DE SHADERS -------
@@ -514,112 +474,62 @@ void renderFunc() {
 	glUseProgram(program);
 
 	// ------- RENDERIZADO DE MODELO (de todas las mallas) -------
-	for (const Mesh& mesh : meshes) { // Recorremos todas las mallas
-		// -- Calculamos y subimos las matrices usadas por el shader --
-		glm::mat4 modelView = view * mesh.modelMat;
-		glm::mat4 modelViewProj = proj * view * mesh.modelMat;
-		glm::mat4 normal = glm::transpose(glm::inverse(modelView));
+	for (const Model& model : models) { // Recorremos todas las mallas
+		for (int id : model.ids) {
+			const Mesh& mesh = meshes[id];
 
-		if (uModelViewMat != -1) // Comprobamos si están siendo usadas (distinto de -1)
-			glUniformMatrix4fv(uModelViewMat, 1, GL_FALSE, &(modelView[0][0])); // Pasamos el dato con el Id y el puntero al dato [0][0]. (Solo pasamos el primer elemento pq el programa sabe que coger después
-		if (uModelViewProjMat != -1) // Ídem
-			glUniformMatrix4fv(uModelViewProjMat, 1, GL_FALSE, &(modelViewProj[0][0]));
-		if (uNormalMat != -1) // Ídem
-			glUniformMatrix4fv(uNormalMat, 1, GL_FALSE, &(normal[0][0]));
-		
-		// -- Cargamos texturas de la malla --
-		if (uColorTex != -1)
-		{
-			glActiveTexture(GL_TEXTURE0); // Identificador de textura activa (distinto de 0)
-			glBindTexture(GL_TEXTURE_2D, mesh.colorTex); // Bindear las texturas 
-			glUniform1i(uColorTex, 0); // Las unimos con el sampler del shader
+			// -- Activamos VAO y texturas de la malla (una vez para todas las copias) --
+			glBindVertexArray(mesh.vao);
+
+			if (uColorTex != -1) // La textura de color se está usando (!= -1)
+			{
+				glActiveTexture(GL_TEXTURE0); // Identificador de textura activa (distinto de 0)
+				glBindTexture(GL_TEXTURE_2D, mesh.colorTex); // Bindear las texturas 
+				glUniform1i(uColorTex, 0); // Las unimos con el sampler del shader
+			}
+
+			if (uEmiTex != -1) // Ídem
+			{
+				glActiveTexture(GL_TEXTURE0 + 1);
+				glBindTexture(GL_TEXTURE_2D, mesh.emiTex);
+				glUniform1i(uEmiTex, 1);
+			}
+
+			if (uNormalTex != -1) { // Ídem
+				glActiveTexture(GL_TEXTURE0 + 2);
+				glBindTexture(GL_TEXTURE_2D, mesh.normalTex);
+				glUniform1i(uNormalTex, 2);
+			}
+
+			if (uSpecularTex != -1) { // Ídem
+				glActiveTexture(GL_TEXTURE0 + 3);
+				glBindTexture(GL_TEXTURE_2D, mesh.specularTex);
+				glUniform1i(uEmiTex, 3);
+			}
+
+			if (uAuxiliarTex != -1) { // Ídem
+				glActiveTexture(GL_TEXTURE0 + 4);
+				glBindTexture(GL_TEXTURE_2D, mesh.auxiliarTex);
+				glUniform1i(uEmiTex, 4);
+			}
+
+			// -- Pintamos el mismo VAO con la matriz model de cada copia (una vez por instancia) --
+			for (const Instance& inst : model.instances) {
+				glm::mat4 modelView = view * inst.modelMat;
+				glm::mat4 modelViewProj = proj * view * inst.modelMat;
+				glm::mat4 normal = glm::transpose(glm::inverse(modelView));
+
+				if (uModelViewMat != -1) // Comprobamos si están siendo usadas (distinto de -1)
+					glUniformMatrix4fv(uModelViewMat, 1, GL_FALSE, &(modelView[0][0])); // Pasamos el dato con el Id y el puntero al dato [0][0]. (Solo pasamos el primer elemento pq el programa sabe que coger después
+				if (uModelViewProjMat != -1) // Ídem
+					glUniformMatrix4fv(uModelViewProjMat, 1, GL_FALSE, &(modelViewProj[0][0]));
+				if (uNormalMat != -1) // Ídem
+					glUniformMatrix4fv(uNormalMat, 1, GL_FALSE, &(normal[0][0]));
+
+				glDrawElements(GL_TRIANGLES, mesh.nIndex, GL_UNSIGNED_INT, (void*)0); // Dibujamos la copia
+
+			}
 		}
-
-		if (uEmiTex != -1) // Ídem
-		{
-			glActiveTexture(GL_TEXTURE0 + 1);
-			glBindTexture(GL_TEXTURE_2D, mesh.emiTex);
-			glUniform1i(uEmiTex, 1);
-		}
-
-		if (uNormalTex) { // Ídem
-			glActiveTexture(GL_TEXTURE0 + 2);
-			glBindTexture(GL_TEXTURE_2D, mesh.normalTex);
-			glUniform1i(uNormalTex, 2);
-		}
-
-		if (uSpecularTex) { // Ídem
-			glActiveTexture(GL_TEXTURE0 + 3);
-			glBindTexture(GL_TEXTURE_2D, mesh.specularTex);
-			glUniform1i(uEmiTex, 3);
-		}
-
-		if (uAuxiliarTex) { // Ídem
-			glActiveTexture(GL_TEXTURE0 + 4);
-			glBindTexture(GL_TEXTURE_2D, mesh.auxiliarTex);
-			glUniform1i(uEmiTex, 4);
-		}
-
-		glBindVertexArray(mesh.vao);
-		glDrawElements(GL_TRIANGLES, mesh.nIndex, GL_UNSIGNED_INT, (void*)0); // Dibujamos el modelo cargado
-	}
-
-	if (fireflyIndex >= 0 && fireflyIndex < (int)meshes.size()) {
-		const Mesh& fireflyMesh = meshes[fireflyIndex];//la malla que van a tener todas las copias del obj
-
-		glBindVertexArray(fireflyMesh.vao);//activa el vao
-
-		if (uColorTex != -1)
-		{
-			glActiveTexture(GL_TEXTURE0); // Identificador de textura activa (distinto de 0)
-			glBindTexture(GL_TEXTURE_2D, fireflyMesh.colorTex); // Bindear las texturas, colorTex compartida 
-			glUniform1i(uColorTex, 0); // Las unimos con el sampler del shader
-		}
-
-		if (uEmiTex != -1)
-		{
-			glActiveTexture(GL_TEXTURE0 + 1); // Ídem
-			glBindTexture(GL_TEXTURE_2D, fireflyMesh.emiTex); // emiTex compartida
-			glUniform1i(uEmiTex, 1);
-		}
-
-		if (uNormalTex != -1)
-		{
-			glActiveTexture(GL_TEXTURE0 + 2); // Ídem
-			glBindTexture(GL_TEXTURE_2D, fireflyMesh.normalTex); // normalTex compartida
-			glUniform1i(uEmiTex, 2);
-		}
-
-		if (uSpecularTex != -1)
-		{
-			glActiveTexture(GL_TEXTURE0 + 3); // Ídem
-			glBindTexture(GL_TEXTURE_2D, fireflyMesh.specularTex); // specularTex compartida
-			glUniform1i(uEmiTex, 3);
-		}
-
-		if (uAuxiliarTex != -1)
-		{
-			glActiveTexture(GL_TEXTURE0 + 4); // Ídem
-			glBindTexture(GL_TEXTURE_2D, fireflyMesh.auxiliarTex); // auxiliarTex compartida
-			glUniform1i(uEmiTex, 4);
-		}
-		
-		
-		for (const FireflyModel& obj : fireflies) {
-			glm::mat4 modelView = view * obj.model; //se crea la modelView de esta copia
-			glm::mat4 modelViewProj = proj * view * obj.model; //se crea la modelViewProj de esta copia
-			glm::mat4 normal = glm::transpose(glm::inverse(modelView)); //la matriz de normales
-
-			if (uModelViewMat != -1)
-				glUniformMatrix4fv(uModelViewMat, 1, GL_FALSE, &(modelView[0][0]));
-			if(uModelViewProjMat != -1)
-				glUniformMatrix4fv(uModelViewProjMat, 1, GL_FALSE, &(modelViewProj[0][0]));
-			if (uNormalMat != -1)
-				glUniformMatrix4fv(uNormalMat, 1, GL_FALSE, &(normal[0][0]));
-		
-			glDrawElements(GL_TRIANGLES, fireflyMesh.nIndex, GL_UNSIGNED_INT, (void*)0); // dibuja los elementos con la nueva model
-		}
-
 	}
 
 	// A partir de aqui, no hay ningún program shader activo -- pintado del objeto!!!! 
@@ -646,27 +556,25 @@ void resizeFunc(int width, int height) {
 // ------- ÁNIMACIÓN -------
 void idleFunc() {
 
-	// -- Cambiamos la matriz de modelo (del cubo)--
-	static float angle = 0.0f;
-	angle = (angle > 3.141592f * 2.0f) ? 0 : angle + 0.01f;
+	// -- Vuelo de las luciérnagas --
+	if (fireflyIndex != -1) {
+		float t = glutGet(GLUT_ELAPSED_TIME) * 0.001f; // Segundos desde el inicio
 
-	//setModelMat(0, glm::rotate(glm::mat4(1.0f), angle, glm::vec3(1.0f, 1.0f, 0.0f)));
+		std::vector<Instance>& copies = models[fireflyIndex].instances; // Nos guardamos localmente el array de instancias de la luciérnaga
+		for (size_t i = 0; i < copies.size(); ++i) {
+			Instance& f = copies[i];
+			float fase = i * 1.7f; // Desfase para que no vuelen todas igual
 
-	float t = glutGet(GLUT_ELAPSED_TIME) * 0.001f;//variable tiempo en segundos
-	for (FireflyModel& obj : fireflies) {
-		float theta = t * obj.speed + obj.phase;//se define el angulo orbital
+			f.position = f.originalPosition + glm::vec3(
+				0.3f * sin(t * 0.8f + fase),
+				0.2f * sin(t * 1.5f + fase),
+				0.3f * cos(t * 0.6f + fase));
+			f.rotation.y = glm::degrees(t * 0.8 + fase);
 
-		obj.position.x = obj.orbitCenter.x + std::cos(theta) * obj.radiusX;//coord x en la orbita
-		obj.position.z = obj.orbitCenter.z + std::sin(theta) * obj.radiusZ;//coord z en la orbita
-		obj.position.y = obj.flyHeight + std::sin(theta * 2.0f + obj.phase) * obj.movementHeight;//altura
-		obj.rotation.y = -theta;//usamos el angulo en negativo para orientar al obj
-
-		glm::mat4 m = glm::mat4(1.0f);
-		m = glm::translate(m, obj.position);//traslacion hacia la posicion orbital
-		m = glm::rotate(m, obj.rotation.y, glm::vec3(0.0f, 1.0f, 0.0f)); //aplica la rotacion en Y
-		m = glm::scale(m, obj.scale);//se aplica la escala
-		obj.model = m;//guarda la matriz m definida con los cambios nuevos
+			updateInstance(f);
+		}
 	}
+
 	// -- Llamamos el evento de renderizado -- 
 	glutPostRedisplay();
 }
@@ -817,7 +725,7 @@ void mouseWheelFunc(int wheel, int dir, int x, int y) {
 }
 
 // ---------------------- CARGA DE OBJETOS ----------------------
-bool DoTheImportThing(const std::string& pFile, float valorEscalado, glm::vec3 position, glm::vec3 rotacion, const std::string& colorTex, const std::string& emiTex
+bool DoTheImportThing(const std::string& pFile, float scaleValue, glm::vec3 position, glm::vec3 rotation, const std::string& colorTex, const std::string& emiTex
 	, const std::string& normalTex, const std::string& specularTex, const std::string& auxiliarTex) {
 
 	// Declaramos sc como variable local
@@ -840,8 +748,8 @@ bool DoTheImportThing(const std::string& pFile, float valorEscalado, glm::vec3 p
 
 	// Un modelo puede tener varias mallas (una por material): las agrupamos 
 	Model modelo;
-	modelo.boundsMin = glm::vec3(FLT_MAX);
-	modelo.boundsMax = glm::vec3(-FLT_MAX);
+	//modelo.boundsMin = glm::vec3(FLT_MAX);
+	//modelo.boundsMax = glm::vec3(-FLT_MAX);
 
 	// Bucle de carga
 	for (unsigned int n = 0; n < sc->mNumMeshes; ++n) {
@@ -951,35 +859,39 @@ bool DoTheImportThing(const std::string& pFile, float valorEscalado, glm::vec3 p
 		modelo.ids.push_back(id); //Guardamos el ID de cada malla
 
 		// Ampliamos la AABB local con los vértices de todas las mallas del modelo
-		if (mesh->HasPositions()) {
+		/*if (mesh->HasPositions()) {
 			for (unsigned int k = 0; k < mesh->mNumVertices; ++k) {
 				glm::vec3 v(mesh->mVertices[k].x, mesh->mVertices[k].y, mesh->mVertices[k].z);
 				modelo.boundsMin = glm::min(modelo.boundsMin, v);
 				modelo.boundsMax = glm::max(modelo.boundsMax, v);
 			}
 		}
+		*/
 	}
 
-	//Para que los objetos queden donde estaban, multiplicamos la posición por la escala y usamos traslación * rotación * escalado
-	modelo.position = position * valorEscalado;
-	modelo.rotation = rotacion;
-	modelo.scale = glm::vec3(valorEscalado, valorEscalado, valorEscalado);
+	// Creamos la primera copia del modelo (la "original")
+	Instance inst;
+	inst.position = position * scaleValue;
+	inst.originalPosition = inst.position;
+	inst.rotation = rotation;
+	inst.scale = glm::vec3(scaleValue);
+	modelo.instances.push_back(inst);
 
 	models.push_back(modelo);
-	updateModel(modelo); // Dibuja el objeto en la posicion y escalado que se le ha dado antes
+	updateModel(models.back()); // Dibuja el objeto en la posicion y escalado que se le ha dado
 
 	return true;
 }
 
 int createObj(unsigned int nTriangles, unsigned int nVertex,
 	const unsigned int* triangleIdx, const float* vertexPos,
-	const float* vertexColor = NULL, const float* vertexNormal = NULL,
-	const float* vertexTexCoord = NULL, const float* vertexTangent = NULL) {
+	const float* vertexColor, const float* vertexNormal,
+	const float* vertexTexCoord, const float* vertexTangent) {
 
 	Mesh m;
 	m.nIndex = nTriangles * 3; // Cada vértice será el número de triángulos * 3
 
-	// Generamos y enlazamos el vao de la malla
+	// Generamos y enlazamos el VAO de la malla
 	glGenVertexArrays(1, &m.vao);
 	glBindVertexArray(m.vao);
 
@@ -995,7 +907,7 @@ int createObj(unsigned int nTriangles, unsigned int nVertex,
 		glVertexAttribPointer(loc, comps, GL_FLOAT, GL_FALSE, 0, 0); // El atributo loc lee comps por vértice del buffer bindenado hasta ahora
 		glEnableVertexAttribArray(loc); // Activamos el canal para que el shader lo peuda leer
 
-	};
+		};
 
 	// -- Atributos a leer para crear buffers --
 	attrib(inPos, vertexPos, 3, m.vbos[0]); // loc = inPos (localización); data = vertexPos (si tiene datos en el shader se usa); comps = 3 (número de componentes, es un vec3)
@@ -1004,8 +916,9 @@ int createObj(unsigned int nTriangles, unsigned int nVertex,
 	attrib(inTexCoord, vertexTexCoord, 2, m.vbos[3]); // aquí comps = 2 porque solo son 2 coordenadas
 	attrib(inTangent, vertexTangent, 3, m.vbos[4]);
 
+	// -- Buffer de índices --
 	glGenBuffers(1, &m.vbos[5]); // Posición 5 = índices
-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m.vbos[5]); 
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m.vbos[5]);
 	glBufferData(GL_ELEMENT_ARRAY_BUFFER, m.nIndex * sizeof(unsigned int), triangleIdx, GL_STATIC_DRAW);
 
 	glBindVertexArray(0);
@@ -1034,24 +947,36 @@ void addAuxiliarTex(int id, const char* file) {
 	meshes[id].auxiliarTex = loadTex(file);
 }
 
-void setModelMat(int id, const glm::mat4& mat) {
-	meshes[id].modelMat = mat;
-}
 
 // ---------------------- MATRIZ DE MODELO ----------------------
-glm::mat4 modelMatrix(const Model& m) {
-	glm::mat4 mat = glm::translate(glm::mat4(1.0f), m.position); // Traslación
-	mat = glm::rotate(mat, glm::radians(m.rotation.x), glm::vec3(1.0f, 0.0f, 0.0f)); // Rotación (X)
-	mat = glm::rotate(mat, glm::radians(m.rotation.y), glm::vec3(0.0f, 1.0f, 0.0f)); // Rotación (Y)
-	mat = glm::rotate(mat, glm::radians(m.rotation.z), glm::vec3(0.0f, 0.0f, 1.0f)); // Rotación (Z)
-	mat = glm::scale(mat, m.scale); // Escalado
+glm::mat4 modelMatrix(const Instance& inst) {
+	glm::mat4 mat = glm::translate(glm::mat4(1.0f), inst.position); // Traslación
+	mat = glm::rotate(mat, glm::radians(inst.rotation.x), glm::vec3(1.0f, 0.0f, 0.0f)); // Rotación (X)
+	mat = glm::rotate(mat, glm::radians(inst.rotation.y), glm::vec3(0.0f, 1.0f, 0.0f)); // Rotación (Y)
+	mat = glm::rotate(mat, glm::radians(inst.rotation.z), glm::vec3(0.0f, 0.0f, 1.0f)); // Rotación (Z)
+	mat = glm::scale(mat, inst.scale); // Escalado
 	return mat;
 }
 
-void updateModel(const Model& m) {
-	glm::mat4 mat = modelMatrix(m);
-	for (size_t i = 0; i < m.ids.size(); ++i) //Todas las mallas del modelo comparten la misma matriz
-		setModelMat(m.ids[i], mat);
+void updateInstance(Instance& inst) {
+	inst.modelMat = modelMatrix(inst);
+}
+void updateModel(Model& m) {
+	for (Instance& inst : m.instances) // Cada copia tiene su propia matriz
+		updateInstance(inst);
+}
+
+// ---------------------- CREACIÓN DE INSTANCIAS ----------------------
+int createInstance(int modelIndex, glm::vec3 pos) {
+	Model& m = models[modelIndex]; // Copia del modelo a instanciar
+
+	Instance inst = m.instances[0]; // Copia del modelo original, del primero [0]
+	inst.position = pos;
+	inst.originalPosition = pos;
+	updateInstance(inst);
+
+	m.instances.push_back(inst);
+	return (int)m.instances.size() - 1; // Índice de la copia dentro de m.instances
 }
 
 // ---------------------- SKYBOX ----------------------
@@ -1076,12 +1001,13 @@ void createSkybox() {
 	addSpecularTex(id, texBlackDefault.c_str());
 	addNormalTex(id, texNormalDefault.c_str());
 
-	Model caja;
-	caja.ids.push_back(id);
-	caja.position = glm::vec3(0.0f);
-	caja.rotation = glm::vec3(0.0f);
-	caja.scale = glm::vec3(15.0f);
-	caja.selectable = false; // No permitir que la skybox tape la selección de objetos
-	models.push_back(caja);
-	updateModel(caja);
+	Model skybox;
+	skybox.ids.push_back(id);
+
+	Instance inst;
+	inst.scale = glm::vec3(15.0f);
+	skybox.instances.push_back(inst);
+
+	models.push_back(skybox);
+	updateModel(models.back());
 }
