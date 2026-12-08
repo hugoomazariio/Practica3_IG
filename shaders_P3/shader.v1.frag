@@ -89,8 +89,8 @@ vec3 shade()
 	}
 
 	if(intensityRim > 0.0){
-	  float outline = 1.0 - max(dot(N, view), 0.0);
-	  float rimEffect = pow(clamp(outline, 0.0, 1.0), 3.0);
+	  float outline = 1.0 - max(dot(N, view), 0.0); //la luz será más fuerte en los bordes de los objetos
+	  float rimEffect = pow(clamp(outline, 0.0, 1.0), 3.0); //el brillo
 
 	  c+= colorRim * rimEffect * intensityRim;
 	}
