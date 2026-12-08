@@ -669,22 +669,53 @@ void keyboardFunc(unsigned char key, int x, int y) {
 		}
 		//Para mover la luz Focal
 		if (selectLight == 'F') {
-			if (key == 'V' || key == 'v') posFocal.x -= 0.25f;
-			if (key == 'B' || key == 'b') posFocal.x += 0.25f;
-			if (key == 'N' || key == 'n') posFocal.y -= 0.25f;
-			if (key == 'M' || key == 'm') posFocal.y += 0.25f;
-			if (key == 'J' || key == 'j') posFocal.z -= 0.25f;
-			if (key == 'H' || key == 'h') posFocal.z += 0.25f;
+			if (key == 'V' || key == 'v') {
+				posFocal.x -= 0.25f;
+				std::cout << "Moviendo la luz en direccion -X" << std::endl;
+
+			} else if (key == 'B' || key == 'b') {
+				posFocal.x += 0.25f;
+				std::cout << "Moviendo la luz en direccion +X" << std::endl;
+
+			} else if (key == 'N' || key == 'n') {
+				posFocal.y -= 0.25f;
+				std::cout << "Moviendo la luz en direccion -Y" << std::endl;
+
+			} else if (key == 'M' || key == 'm') {
+				posFocal.y += 0.25f;
+				std::cout << "Moviendo la luz en direccion +Y" << std::endl;
+
+			} else if (key == 'J' || key == 'j') {
+				posFocal.z -= 0.25f;
+				std::cout << "Moviendo la luz en direccion -Z" << std::endl;
+
+			} else if (key == 'H' || key == 'h') {
+				posFocal.z += 0.25f;
+				std::cout << "Moviendo la luz en direccion +Z" << std::endl;
+			}
 			return;
 		}
 		//Para mover la luz direccional
 		if (selectLight == 'D') {
-			if (key == 'V' || key == 'v') dirDireccional.x -= 0.25f;
-			if (key == 'B' || key == 'b') dirDireccional.x += 0.25f;
-			if (key == 'N' || key == 'n') dirDireccional.y -= 0.25f;
-			if (key == 'M' || key == 'm') dirDireccional.y += 0.25f;
-			if (key == 'J' || key == 'j') dirDireccional.z -= 0.25f;
-			if (key == 'H' || key == 'h') dirDireccional.z += 0.25f;
+			if (key == 'V' || key == 'v') {
+				dirDireccional.x -= 0.25f;
+				std::cout << "Moviendo la luz en direccion -X" << std::endl;
+			} else if (key == 'B' || key == 'b') {
+				dirDireccional.x += 0.25f;
+				std::cout << "Moviendo la luz en direccion +X" << std::endl;
+			} else if (key == 'N' || key == 'n') {
+				dirDireccional.y -= 0.25f;
+				std::cout << "Moviendo la luz en direccion -Y" << std::endl;
+			} else if (key == 'M' || key == 'm') {
+				dirDireccional.y += 0.25f;
+				std::cout << "Moviendo la luz en direccion +Y" << std::endl;
+			} else if (key == 'J' || key == 'j') {
+				dirDireccional.z -= 0.25f;
+				std::cout << "Moviendo la luz en direccion -Z" << std::endl;
+			} else if (key == 'H' || key == 'h') {
+				dirDireccional.z += 0.25f;
+				std::cout << "Moviendo la luz en direccion +Z" << std::endl;
+			}
 			return;
 		}
 
