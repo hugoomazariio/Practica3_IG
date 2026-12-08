@@ -76,6 +76,27 @@ float aspectRatio = 1; //Proporción de la ventana (ancho-alto)
 float nearPlane = 0.1f; // Plano near
 float farPlane = 30.0f; // Plano far 
 
+//VARIABLES MANEJO DE LUCES 
+
+bool lightOn = false; //nos indica si estamos modificanco luces (true) o no
+char selectLight = ' '; //variable que guarda la luz F(focal), D(direccional), R(rim)
+
+glm::vec3 posFocal = glm::vec3(0.0f, 2.0f, 2.0f); //la posicion inicial de la focal
+float intensityFocal = 0.5f; //intensidad inicial de la focal
+
+glm::vec3 dirDireccional = glm::vec3(-0.5f, -1.0f, -0.5f);//donde apunta la luz direccional
+float intensityDireccional = 0.4f; //intensidad inicial de la direccional 
+
+glm::vec3 colorRim = glm::vec3(0.2f, 0.7f, 1.0f); //color inicial de rim
+float intensityRim = 0.3f; //intensidad inicial de rim
+int numColorRim = 0; //variable para ir cambiando los colores de rim
+
+int locPosFocal = -1; //guarda la posicion de la variable posFocal
+int locIntensityFocal = -1; 
+int locDirDireccional = -1;
+int locIntensityDireccional = -1;
+int locColorRim = -1;
+int locIntensityRim = -1;
 
 // VARIABLES PARA EL MANEJO DE MODELOS
 // Idenficadores de los objetos de la escena
@@ -328,6 +349,14 @@ void initShader(const char* vname, const char* fname) {
 		program = 0;
 		exit(-1);
 	}
+	//Busca en el shader los uniforms y guarda los ID, para modificar las luces
+	locPosFocal = glGetUniformLocation(program, "posFocal");
+	locIntensityFocal = glGetUniformLocation(program, "intensityFocal");
+	locDirDireccional = glGetUniformLocation(program, "dirDireccional");
+	locIntensityDireccional = glGetUniformLocation(program, "intensityDireccional");
+	locColorRim = glGetUniformLocation(program, "colorRim");
+	locIntensityRim = glGetUniformLocation(program, "intensityRim");
+
 
 	// -- Guardamos los identificadores de las variables --
 	// Si no se usan, directamente no se definen (-1)
@@ -473,6 +502,14 @@ void renderFunc() {
 	// Activamos el shader para que se pinte (usa la lista de shaders definida)
 	glUseProgram(program);
 
+	//En el caso de que exista el shader y esté activo se le manda los valores actualizados para poder ser pintados
+	if (locPosFocal != -1) glUniform3fv(locPosFocal, 1, &posFocal.x);
+	if (locIntensityFocal != -1) glUniform1f(locIntensityFocal, intensityFocal);
+	if (locDirDireccional != -1) glUniform3fv(locDirDireccional, 1, &dirDireccional.x);
+	if (locIntensityDireccional != -1) glUniform1f(locIntensityDireccional, intensityDireccional);
+	if (locColorRim != -1) glUniform3fv(locColorRim, 1, &colorRim.x);
+	if (locIntensityRim != -1) glUniform1f(locIntensityRim, intensityRim);
+
 	// ------- RENDERIZADO DE MODELO (de todas las mallas) -------
 	for (const Model& model : models) { // Recorremos todas las mallas
 		for (int id : model.ids) {
@@ -581,6 +618,89 @@ void idleFunc() {
 
 // ------- BCs -------
 void keyboardFunc(unsigned char key, int x, int y) {
+
+	//TECLAS PARA MANEJAR LUCES
+
+	if (key == 'L' || key == 'l') { //Tecla que nos permite modificar las luces 
+		lightOn = !lightOn; //si estaba en true pasa a false y viceversa
+		if (lightOn) { //si la variable estaba en true
+			std::cout << "Se ha activado la modificacion de luces. Pulsa F (focal), D (direccional), R (rim)" << std::endl;
+		}
+		else {
+			std::cout << "Se ha desactivado la modificación de luces" << std::endl;
+		}
+		return;
+	}
+
+	if (lightOn) {//si lightOn está en true nos permite modificar luces
+		//seleccion de luz focal
+		if (key == 'F' || key == 'f') {
+			selectLight = 'F'; 
+			std::cout << "Luz Focal seleccionada. Para subir o bajar la intensidad pulsa + o -. Pulsa H o J para mover la luz en +-X, pulsa K o L para moverla en +-Y y pulsa U o I para moverla en +-Z " << std::endl;
+			return; 
+		}
+		//seleccion de luz direccional
+		if (key == 'D' || key == 'd') {
+			selectLight = 'D';
+			std::cout << "Luz Direccional seleccionada. Para subir o bajar la intensidad pulsa + o -. Pulsa H o J para mover la luz en +-X, pulsa K o L para moverla en +-Y y pulsa U o I para moverla en +-Z " << std::endl;
+			return;
+		}
+		//seleccion de luz rim
+		if (key == 'R' || key == 'r') {
+			selectLight = 'R';
+			std::cout << "Luz Rim seleccionada. Para subir o bajar la intensidad pulsa + o -. Pulsa H o J para mover la luz en +-X, pulsa K o L para moverla en +-Y y pulsa U o I para moverla en +-Z" << std::endl;
+			return;
+		}
+		
+		if (key == '+') {
+			if (selectLight == 'F') intensityFocal += 0.2; //sube 0.2 la intensidad de la Focal 
+			if (selectLight == 'D') intensityDireccional += 0.2; //sube 0.2 la intensidad de la direccional
+			if (selectLight == 'R') intensityRim += 0.2; //sube 0.2 la intensidad de rim 
+			std::cout << "Subiendo la intensidad" << std::endl;
+			return;
+		}
+
+		if (key == '-') {
+			if (selectLight == 'F') intensityFocal -= 0.2; //baja 0.2 la intensidad de la Focal 
+			if (selectLight == 'D') intensityDireccional -= 0.2; //baja 0.2 la intensidad de la direccional
+			if (selectLight == 'R') intensityRim -= 0.2; //baja 0.2 la intensidad de rim 
+			std::cout << "Bajando la intensidad" << std::endl;
+			return;
+		}
+		//Para mover la luz Focal
+		if (selectLight == 'F') {
+			if (key == 'V' || key == 'v') posFocal.x -= 0.25f;
+			if (key == 'B' || key == 'b') posFocal.x += 0.25f;
+			if (key == 'N' || key == 'n') posFocal.y -= 0.25f;
+			if (key == 'M' || key == 'm') posFocal.y += 0.25f;
+			if (key == 'J' || key == 'j') posFocal.z -= 0.25f;
+			if (key == 'H' || key == 'h') posFocal.z += 0.25f;
+			return;
+		}
+		//Para mover la luz direccional
+		if (selectLight == 'D') {
+			if (key == 'V' || key == 'v') dirDireccional.x -= 0.25f;
+			if (key == 'B' || key == 'b') dirDireccional.x += 0.25f;
+			if (key == 'N' || key == 'n') dirDireccional.y -= 0.25f;
+			if (key == 'M' || key == 'm') dirDireccional.y += 0.25f;
+			if (key == 'J' || key == 'j') dirDireccional.z -= 0.25f;
+			if (key == 'H' || key == 'h') dirDireccional.z += 0.25f;
+			return;
+		}
+
+		//Para modificar el color de la luz rim
+		if (selectLight == 'R' && (key == 'C' || key == 'c')) {
+			numColorRim = (numColorRim + 1) % 4;
+			if (numColorRim == 0) colorRim = glm::vec3(0.2f, 0.7f, 1.0f);
+			if (numColorRim == 1) colorRim = glm::vec3(1.0f, 0.2f, 0.6f);
+			if (numColorRim == 2) colorRim = glm::vec3(1.0f, 0.8f, 0.2f);
+			if (numColorRim == 3) colorRim = glm::vec3(0.4f, 1.0f, 0.5f);
+			std::cout << "Has cambiado el color de la luz rim" << std::endl;
+			return;
+		}
+
+		return;//con esto evitamos que con las teclas WASD QE muevan la camara mientras LightOn esté activo
+	}
 
 	//MOVIMIENTO DE LA CÁMARA MEDIANTE TECLADO
 	float cameraSpeed = 0.5f; // Distancia que sumamos o restamos para mover la cámara
