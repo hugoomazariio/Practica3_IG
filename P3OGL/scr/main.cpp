@@ -647,12 +647,21 @@ void keyboardFunc(unsigned char key, int x, int y) {
 	if (key == 'L' || key == 'l') { //Tecla que nos permite modificar las luces 
 		lightOn = !lightOn; //si estaba en true pasa a false y viceversa
 		if (lightOn) { //si la variable estaba en true
+			modoEscalado = false; // Al tocar luces se sale de cualquier modo del editor
+			modoRotacion = false;
+			modoTraslacion = false;
 			std::cout << "Se ha activado la modificacion de luces. Pulsa F (focal), D (direccional), R (rim)" << std::endl;
 		}
 		else {
 			std::cout << "Se ha desactivado la modificación de luces" << std::endl;
 		}
 		return;
+	}
+
+	// Si hay un objeto seleccionado y pulsamos 1, 2 o 3, dejamos de modificar luces y pasamos al editor de objetos
+	if ((key == '1' || key == '2' || key == '3') && selModelo >= 0 && lightOn) {
+		lightOn = false;
+		std::cout << "Se ha desactivado la modificacion de luces: ahora puedes editar el objeto" << std::endl;
 	}
 
 	if (lightOn) {//si lightOn está en true nos permite modificar luces
