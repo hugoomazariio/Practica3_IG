@@ -1,7 +1,6 @@
 #include "BOX.h"
 #include "auxiliar.h"
 
-
 #include <gl/glew.h>
 #define SOLVE_FGLUT_WARNING
 #include <gl/freeglut.h> 
@@ -34,9 +33,12 @@ unsigned int fshader;
 unsigned int program;
 
 //Variables Uniform  
+int uNormalMat;
 int uModelViewMat;
 int uModelViewProjMat;
-int uNormalMat;
+int uModelMat;
+int uViewMat;
+int uTimer;
 
 //Atributos 
 int inPos;
@@ -77,8 +79,10 @@ float aspectRatio = 1; //Proporción de la ventana (ancho-alto)
 float nearPlane = 0.1f; // Plano near
 float farPlane = 30.0f; // Plano far 
 
-//VARIABLES MANEJO DE LUCES 
+// VARIABLE PARA EL MANEJO DEL TIEMPO
+int timer;
 
+//VARIABLES MANEJO DE LUCES 
 bool lightOn = false; //nos indica si estamos modificanco luces (true) o no
 char selectLight = ' '; //variable que guarda la luz F(focal), D(direccional), R(rim)
 
@@ -226,7 +230,7 @@ int main(int argc, char** argv)
 
 	initContext(argc, argv);
 	initOGL();
-	initShader("../shaders_P3/shader.v2.vert", "../shaders_P3/shader.v2.frag");
+	initShader("../shaders_P3/shader.v3.vert", "../shaders_P3/shader.v3.frag");
 	initObj();
 
 	// Creamos un bucle de espera para que glut pueda manejar la entrada del usuario + idleFunc
@@ -238,7 +242,6 @@ int main(int argc, char** argv)
 }
 
 //  ----------------------  FUNCIONES AUXILIARES ---------------------- 
-
 // ------- CREACIÓN DE CONTEXTO + CONFIGURACIÓN ------- 
 void initContext(int argc, char** argv) {
 
@@ -369,6 +372,7 @@ void initShader(const char* vname, const char* fname) {
 		program = 0;
 		exit(-1);
 	}
+
 	//Busca en el shader los uniforms y guarda los ID, para modificar las luces
 	locPosFocal = glGetUniformLocation(program, "posFocal");
 	locIntensityFocal = glGetUniformLocation(program, "intensityFocal");
@@ -380,10 +384,15 @@ void initShader(const char* vname, const char* fname) {
 
 	// -- Guardamos los identificadores de las variables --
 	// Si no se usan, directamente no se definen (-1)
+	// UNIFORMS
 	uNormalMat = glGetUniformLocation(program, "normal");
 	uModelViewMat = glGetUniformLocation(program, "modelView");
 	uModelViewProjMat = glGetUniformLocation(program, "modelViewProj");
+	uModelMat = glGetUniformLocation(program, "model");
+	uViewMat = glGetUniformLocation(program, "view");
+	uTimer = glGetUniformLocation(program, "timer");
 
+	// VARIABLES DE ENTRADA (in)
 	inPos = glGetAttribLocation(program, "inPos");
 	inColor = glGetAttribLocation(program, "inColor");
 	inNormal = glGetAttribLocation(program, "inNormal");
@@ -561,13 +570,13 @@ void renderFunc() {
 			if (uSpecularTex != -1) { // Ídem
 				glActiveTexture(GL_TEXTURE0 + 3);
 				glBindTexture(GL_TEXTURE_2D, mesh.specularTex);
-				glUniform1i(uEmiTex, 3);
+				glUniform1i(uSpecularTex, 3);
 			}
 
 			if (uAuxiliarTex != -1) { // Ídem
 				glActiveTexture(GL_TEXTURE0 + 4);
 				glBindTexture(GL_TEXTURE_2D, mesh.auxiliarTex);
-				glUniform1i(uEmiTex, 4);
+				glUniform1i(uAuxiliarTex, 4);
 			}
 
 			// -- Pintamos el mismo VAO con la matriz model de cada copia (una vez por instancia) --
@@ -575,6 +584,7 @@ void renderFunc() {
 				glm::mat4 modelView = view * inst.modelMat;
 				glm::mat4 modelViewProj = proj * view * inst.modelMat;
 				glm::mat4 normal = glm::transpose(glm::inverse(modelView));
+				glm::mat4 model = inst.modelMat;
 
 				if (uModelViewMat != -1) // Comprobamos si están siendo usadas (distinto de -1)
 					glUniformMatrix4fv(uModelViewMat, 1, GL_FALSE, &(modelView[0][0])); // Pasamos el dato con el Id y el puntero al dato [0][0]. (Solo pasamos el primer elemento pq el programa sabe que coger después
@@ -582,6 +592,12 @@ void renderFunc() {
 					glUniformMatrix4fv(uModelViewProjMat, 1, GL_FALSE, &(modelViewProj[0][0]));
 				if (uNormalMat != -1) // Ídem
 					glUniformMatrix4fv(uNormalMat, 1, GL_FALSE, &(normal[0][0]));
+				if (uModelMat != -1) // Ídem
+					glUniformMatrix4fv(uModelMat, 1, GL_FALSE, &(model[0][0]));
+				if (uViewMat != -1) // Ídem
+					glUniformMatrix4fv(uViewMat, 1, GL_FALSE, &(view[0][0]));
+				if(uTimer != -1) // Ídem
+					glUniform1i(uTimer, timer);
 
 				glDrawElements(GL_TRIANGLES, mesh.nIndex, GL_UNSIGNED_INT, (void*)0); // Dibujamos la copia
 
@@ -945,7 +961,7 @@ bool DoTheImportThing(const std::string& pFile, float scaleValue, glm::vec3 posi
 
 	// Un modelo puede tener varias mallas (una por material): las agrupamos 
 	Model modelo;
-	//modelo.boundsMin = glm::vec3(FLT_MAX);
+	// DEPURACIÓN  modelo.boundsMin = glm::vec3(FLT_MAX);
 	//modelo.boundsMax = glm::vec3(-FLT_MAX);
 
 	// Bucle de carga
@@ -997,7 +1013,7 @@ bool DoTheImportThing(const std::string& pFile, float scaleValue, glm::vec3 posi
 			}
 		}
 
-		// Array de oordenadas de textura: 2 valores (u, v) por vértice. Solo usamos el primer juego (el 0)
+		// Array de coordenadas de textura: 2 valores (u, v) por vértice. Solo usamos el primer juego (el 0)
 		float* texCoordArray = NULL;
 		if (mesh->HasTextureCoords(0)) {
 			texCoordArray = (float*)malloc(sizeof(float) * mesh->mNumVertices * 2);
@@ -1048,6 +1064,8 @@ bool DoTheImportThing(const std::string& pFile, float scaleValue, glm::vec3 posi
 			addNormalTex(id, texNormalDefault.c_str());
 		if (!specularTex.empty()) // Ídem para especular
 			addSpecularTex(id, specularTex.c_str());
+		else
+			addSpecularTex(id, texBlackDefault.c_str());
 		if (!auxiliarTex.empty()) // Si no hay textura auxiliar, usamos el color (para la iluminación en el shader)
 			addAuxiliarTex(id, auxiliarTex.c_str());
 		else
