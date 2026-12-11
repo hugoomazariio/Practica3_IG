@@ -14,6 +14,7 @@
 #include <vector>
 #include <random>
 #include <cmath>
+#include <cfloat>
 
 // Assimp library
 #include <assimp/Importer.hpp>  // Para la importación de ficheros
@@ -92,7 +93,7 @@ float intensityRim = 0.3f; //intensidad inicial de rim
 int numColorRim = 0; //variable para ir cambiando los colores de rim
 
 int locPosFocal = -1; //guarda la posicion de la variable posFocal
-int locIntensityFocal = -1; 
+int locIntensityFocal = -1;
 int locDirDireccional = -1;
 int locIntensityDireccional = -1;
 int locColorRim = -1;
@@ -122,6 +123,10 @@ struct Instance {
 	glm::vec3 originalPosition = glm::vec3(0.0f); // Punto de anclaje de la órbita (en el caso de la luciérnaga)
 
 	glm::mat4 modelMat = glm::mat4(1.0f); // Matriz de modelo
+
+	glm::mat4 editRotation = glm::mat4(1.0f); // Giros hechos con el editor (sobre los ejes del propio objeto)
+	glm::vec3 posInicial = glm::vec3(0.0f); // Posición con la que se creó (para resetear con R)
+	float escalaInicial = 1.0f; // Escala con la que se cargó (para resetear con R y para los límites)
 };
 
 // -- MODELO
@@ -130,17 +135,23 @@ struct Model {
 	std::vector<int> ids; // Todas las mallas de un mismo modelo; apuntan al vector de mallas
 	std::vector<Instance> instances; // Copias del modelos (cada una con su matriz model)
 
-	/*
-	glm::mat4 editRotation = glm::mat4(1.0f); // Giros del editor sobre los ejes locales
-	glm::vec3 originalPosition = glm::vec3(0.0f);
-	float originalScale = 1.0f;
-	glm::vec3 boundsMin = glm::vec3(FLT_MAX);  // Caja en espacio local
+	glm::vec3 boundsMin = glm::vec3(FLT_MAX);  // Caja que envuelve al modelo (en su espacio local)
 	glm::vec3 boundsMax = glm::vec3(-FLT_MAX);
 	bool selectable = true; // La skybox no se debe poder seleccionar
-	*/
 };
 
 std::vector<Model> models; // Todos los modelos de la escena
+
+
+// VARIABLES DEL EDITOR DE OBJETOS
+int selModelo = -1; // Modelo seleccionado (-1 = ninguno)
+int selCopia = -1; // Copia (instancia) seleccionada dentro de ese modelo
+bool modoEscalado = false;
+bool modoRotacion = false;
+bool modoTraslacion = false;
+int ejeEditor = 0; // 0 = XYZ (solo escalado); 1 = X; 2 = Y; 3 = Z
+int anchoVentana = 500; // Tamaño de la ventana (para convertir el clic en un rayo)
+int altoVentana = 500;
 
 int fireflyIndex = -1; // Índice inicial de la luciernaga
 
@@ -195,6 +206,15 @@ void updateInstance(Instance& inst); // Recalcula la matriz de una instancia
 
 // Función de instanciación
 int createInstance(int modelIndex, glm::vec3 pos);
+
+
+// Funciones del editor de objetos
+void seleccionarObjeto(int mx, int my);
+bool teclaEditor(unsigned char key);
+void escalarSeleccionado(float factor);
+void rotarSeleccionado(float grados);
+void trasladarSeleccionado(float distancia);
+bool rayoCaja(glm::vec3 o, glm::vec3 d, glm::vec3 bmin, glm::vec3 bmax, float& t);
 
 // Creación de una skybox de cielo
 void createSkybox();
@@ -585,6 +605,9 @@ void resizeFunc(int width, int height) {
 	if (height == 0)
 		height = 1; //Para evitar divisiones entre 0
 
+	anchoVentana = width; // Guardamos el tamaño para el editor de objetos
+	altoVentana = height;
+
 	aspectRatio = (float)width / (float)height; // Calculamos el aspect ratio
 	proj = glm::perspective(glm::radians(fov), aspectRatio, nearPlane, farPlane); // Actualizamos la matriz de proyección
 	glutPostRedisplay();
@@ -635,9 +658,9 @@ void keyboardFunc(unsigned char key, int x, int y) {
 	if (lightOn) {//si lightOn está en true nos permite modificar luces
 		//seleccion de luz focal
 		if (key == 'F' || key == 'f') {
-			selectLight = 'F'; 
+			selectLight = 'F';
 			std::cout << "Luz Focal seleccionada. Para subir o bajar la intensidad pulsa + o -. Pulsa H o J para mover la luz en +-X, pulsa K o L para moverla en +-Y y pulsa U o I para moverla en +-Z " << std::endl;
-			return; 
+			return;
 		}
 		//seleccion de luz direccional
 		if (key == 'D' || key == 'd') {
@@ -651,7 +674,7 @@ void keyboardFunc(unsigned char key, int x, int y) {
 			std::cout << "Luz Rim seleccionada. Para subir o bajar la intensidad pulsa + o -. Pulsa H o J para mover la luz en +-X, pulsa K o L para moverla en +-Y y pulsa U o I para moverla en +-Z" << std::endl;
 			return;
 		}
-		
+
 		if (key == '+') {
 			if (selectLight == 'F') intensityFocal += 0.2; //sube 0.2 la intensidad de la Focal 
 			if (selectLight == 'D') intensityDireccional += 0.2; //sube 0.2 la intensidad de la direccional
@@ -673,23 +696,28 @@ void keyboardFunc(unsigned char key, int x, int y) {
 				posFocal.x -= 0.25f;
 				std::cout << "Moviendo la luz en direccion -X" << std::endl;
 
-			} else if (key == 'B' || key == 'b') {
+			}
+			else if (key == 'B' || key == 'b') {
 				posFocal.x += 0.25f;
 				std::cout << "Moviendo la luz en direccion +X" << std::endl;
 
-			} else if (key == 'N' || key == 'n') {
+			}
+			else if (key == 'N' || key == 'n') {
 				posFocal.y -= 0.25f;
 				std::cout << "Moviendo la luz en direccion -Y" << std::endl;
 
-			} else if (key == 'M' || key == 'm') {
+			}
+			else if (key == 'M' || key == 'm') {
 				posFocal.y += 0.25f;
 				std::cout << "Moviendo la luz en direccion +Y" << std::endl;
 
-			} else if (key == 'J' || key == 'j') {
+			}
+			else if (key == 'J' || key == 'j') {
 				posFocal.z -= 0.25f;
 				std::cout << "Moviendo la luz en direccion -Z" << std::endl;
 
-			} else if (key == 'H' || key == 'h') {
+			}
+			else if (key == 'H' || key == 'h') {
 				posFocal.z += 0.25f;
 				std::cout << "Moviendo la luz en direccion +Z" << std::endl;
 			}
@@ -700,19 +728,24 @@ void keyboardFunc(unsigned char key, int x, int y) {
 			if (key == 'V' || key == 'v') {
 				dirDireccional.x -= 0.25f;
 				std::cout << "Moviendo la luz en direccion -X" << std::endl;
-			} else if (key == 'B' || key == 'b') {
+			}
+			else if (key == 'B' || key == 'b') {
 				dirDireccional.x += 0.25f;
 				std::cout << "Moviendo la luz en direccion +X" << std::endl;
-			} else if (key == 'N' || key == 'n') {
+			}
+			else if (key == 'N' || key == 'n') {
 				dirDireccional.y -= 0.25f;
 				std::cout << "Moviendo la luz en direccion -Y" << std::endl;
-			} else if (key == 'M' || key == 'm') {
+			}
+			else if (key == 'M' || key == 'm') {
 				dirDireccional.y += 0.25f;
 				std::cout << "Moviendo la luz en direccion +Y" << std::endl;
-			} else if (key == 'J' || key == 'j') {
+			}
+			else if (key == 'J' || key == 'j') {
 				dirDireccional.z -= 0.25f;
 				std::cout << "Moviendo la luz en direccion -Z" << std::endl;
-			} else if (key == 'H' || key == 'h') {
+			}
+			else if (key == 'H' || key == 'h') {
 				dirDireccional.z += 0.25f;
 				std::cout << "Moviendo la luz en direccion +Z" << std::endl;
 			}
@@ -732,6 +765,8 @@ void keyboardFunc(unsigned char key, int x, int y) {
 
 		return;//con esto evitamos que con las teclas WASD QE muevan la camara mientras LightOn esté activo
 	}
+	// TECLAS DEL EDITOR DE OBJETOS (1, 2, 3, X, Y, Z, +, -, R)
+	if (teclaEditor(key)) return; // Si es una tecla del editor, ya está tratada y no mueve la cámara
 
 	//MOVIMIENTO DE LA CÁMARA MEDIANTE TECLADO
 	float cameraSpeed = 0.5f; // Distancia que sumamos o restamos para mover la cámara
@@ -794,6 +829,8 @@ void mouseFunc(int button, int state, int x, int y) {
 	}
 
 	if (state == GLUT_DOWN) {
+		if (button == GLUT_LEFT_BUTTON) // Clic izquierdo: seleccionar objeto
+			seleccionarObjeto(x, y);
 		if (button == 3)
 			mouseWheelFunc(0, 1, x, y); // Rueda hacia abajo
 
@@ -1010,14 +1047,14 @@ bool DoTheImportThing(const std::string& pFile, float scaleValue, glm::vec3 posi
 		modelo.ids.push_back(id); //Guardamos el ID de cada malla
 
 		// Ampliamos la AABB local con los vértices de todas las mallas del modelo
-		/*if (mesh->HasPositions()) {
+		if (mesh->HasPositions()) {
 			for (unsigned int k = 0; k < mesh->mNumVertices; ++k) {
 				glm::vec3 v(mesh->mVertices[k].x, mesh->mVertices[k].y, mesh->mVertices[k].z);
 				modelo.boundsMin = glm::min(modelo.boundsMin, v);
 				modelo.boundsMax = glm::max(modelo.boundsMax, v);
 			}
 		}
-		*/
+
 	}
 
 	// Creamos la primera copia del modelo (la "original")
@@ -1026,6 +1063,8 @@ bool DoTheImportThing(const std::string& pFile, float scaleValue, glm::vec3 posi
 	inst.originalPosition = inst.position;
 	inst.rotation = rotation;
 	inst.scale = glm::vec3(scaleValue);
+	inst.posInicial = inst.position; // Para resetear con R
+	inst.escalaInicial = scaleValue;
 	modelo.instances.push_back(inst);
 
 	models.push_back(modelo);
@@ -1105,6 +1144,7 @@ glm::mat4 modelMatrix(const Instance& inst) {
 	mat = glm::rotate(mat, glm::radians(inst.rotation.x), glm::vec3(1.0f, 0.0f, 0.0f)); // Rotación (X)
 	mat = glm::rotate(mat, glm::radians(inst.rotation.y), glm::vec3(0.0f, 1.0f, 0.0f)); // Rotación (Y)
 	mat = glm::rotate(mat, glm::radians(inst.rotation.z), glm::vec3(0.0f, 0.0f, 1.0f)); // Rotación (Z)
+	mat = mat * inst.editRotation; // Rotación del editor (sobre los ejes locales, sin perder la rotación inicial ni la animada)
 	mat = glm::scale(mat, inst.scale); // Escalado
 	return mat;
 }
@@ -1124,6 +1164,7 @@ int createInstance(int modelIndex, glm::vec3 pos) {
 	Instance inst = m.instances[0]; // Copia del modelo original, del primero [0]
 	inst.position = pos;
 	inst.originalPosition = pos;
+	inst.posInicial = pos; // Para resetear con R
 	updateInstance(inst);
 
 	m.instances.push_back(inst);
@@ -1154,6 +1195,7 @@ void createSkybox() {
 
 	Model skybox;
 	skybox.ids.push_back(id);
+	skybox.selectable = false; // Para que la skybox no tape la selección de los objetos
 
 	Instance inst;
 	inst.scale = glm::vec3(15.0f);
@@ -1162,3 +1204,182 @@ void createSkybox() {
 	models.push_back(skybox);
 	updateModel(models.back());
 }
+
+// ---------------------- EDITOR DE OBJETOS ----------------------
+void seleccionarObjeto(int mx, int my) {
+	//Convertimos el pixel del clic en un rayo: píxeles -> coordenadas de -1 a 1 -> mundo (deshaciendo proyección y vista)
+	float nx = 2.0f * mx / anchoVentana - 1.0f;
+	float ny = 1.0f - 2.0f * my / altoVentana; //En la ventana Y crece hacia abajo, en OpenGL hacia arriba
+	glm::mat4 inversa = glm::inverse(proj * view);
+	glm::vec4 cercano = inversa * glm::vec4(nx, ny, -1.0f, 1.0f); //Punto del rayo en el plano near
+	glm::vec4 lejano = inversa * glm::vec4(nx, ny, 1.0f, 1.0f); //Punto del rayo en el plano far
+	glm::vec3 origen = glm::vec3(cercano) / cercano.w;
+	glm::vec3 dir = glm::vec3(lejano) / lejano.w - origen; //Sin normalizar: t = 0 en near y t = 1 en far
+
+	int elegidoModelo = -1;
+	int elegidaCopia = -1;
+	float mejorT = 2.0f;
+	for (size_t i = 0; i < models.size(); ++i) {
+		if (!models[i].selectable) continue; //Ignoramos la skybox
+		for (size_t j = 0; j < models[i].instances.size(); ++j) { //Cada copia del modelo se puede seleccionar por separado
+			//Pasamos el rayo al espacio de la propia copia: así la caja siempre está alineada con los ejes, aunque esté escalada o girada
+			glm::mat4 inv = glm::inverse(modelMatrix(models[i].instances[j]));
+			glm::vec3 oLocal = glm::vec3(inv * glm::vec4(origen, 1.0f));
+			glm::vec3 dLocal = glm::vec3(inv * glm::vec4(dir, 0.0f));
+			float t;
+			if (rayoCaja(oLocal, dLocal, models[i].boundsMin, models[i].boundsMax, t) && t < mejorT) {
+				mejorT = t; //Nos quedamos con la copia más cercana a la cámara
+				elegidoModelo = (int)i;
+				elegidaCopia = (int)j;
+			}
+		}
+	}
+
+	selModelo = elegidoModelo;
+	selCopia = elegidaCopia;
+	ejeEditor = 0;
+	if (selModelo < 0) {
+		modoEscalado = false;
+		modoRotacion = false;
+		modoTraslacion = false;
+		std::cout << "Nada seleccionado" << std::endl;
+	}
+	else {
+		std::cout << "Seleccionado el modelo " << selModelo << ", copia " << selCopia << " (pulsa 1 para escalar, 2 para rotar o 3 para mover)" << std::endl;
+	}
+}
+
+bool teclaEditor(unsigned char key) {
+	if (key == '1') { //Activa el modo escalado
+		if (selModelo < 0) { std::cout << "Selecciona primero un objeto con el clic izquierdo" << std::endl; return true; }
+		modoEscalado = true;
+		modoRotacion = false;
+		modoTraslacion = false;
+		ejeEditor = 0; //Al escalar, por defecto se escalan los tres ejes
+		std::cout << "Modo escalado: + y - para cambiar el tamaño, X/Y/Z para elegir eje, R para resetear" << std::endl;
+		return true;
+	}
+
+	if (key == '2') { //Activa el modo rotación
+		if (selModelo < 0) { std::cout << "Selecciona primero un objeto con el clic izquierdo" << std::endl; return true; }
+		modoRotacion = true;
+		modoEscalado = false;
+		modoTraslacion = false;
+		if (ejeEditor == 0) ejeEditor = 2; //Al rotar, por defecto se gira sobre el eje Y
+		std::cout << "Modo rotacion: + y - para girar, X/Y/Z para elegir eje, R para resetear" << std::endl;
+		return true;
+	}
+
+	if (key == '3') { //Activa el modo traslación
+		if (selModelo < 0) { std::cout << "Selecciona primero un objeto con el clic izquierdo" << std::endl; return true; }
+		modoTraslacion = true;
+		modoEscalado = false;
+		modoRotacion = false;
+		if (ejeEditor == 0) ejeEditor = 1; //Al mover, por defecto se mueve sobre el eje X
+		std::cout << "Modo traslacion: + y - para mover, X/Y/Z para elegir eje, R para resetear" << std::endl;
+		return true;
+	}
+
+	if (key == 'x' || key == 'X' || key == 'y' || key == 'Y' || key == 'z' || key == 'Z') { //Elegir el eje
+		if (selModelo < 0) return true;
+		int eje = (key == 'x' || key == 'X') ? 1 : ((key == 'y' || key == 'Y') ? 2 : 3);
+		if (modoRotacion || modoTraslacion)
+			ejeEditor = eje; //Al rotar o mover siempre hace falta un eje concreto
+		else
+			ejeEditor = (ejeEditor == eje) ? 0 : eje; //Al escalar, pulsar el mismo eje otra vez vuelve a los tres
+		const char* nombres[] = { "XYZ", "X", "Y", "Z" };
+		std::cout << "Eje: " << nombres[ejeEditor] << std::endl;
+		return true;
+	}
+
+	if (key == '+' || key == '=') { //Agrandar, girar o mover en un sentido (el '=' es la misma tecla que '+' sin pulsar mayúsculas)
+		if (selModelo >= 0 && modoEscalado) escalarSeleccionado(1.1f);
+		if (selModelo >= 0 && modoRotacion) rotarSeleccionado(5.0f);
+		if (selModelo >= 0 && modoTraslacion) trasladarSeleccionado(0.25f);
+		return true;
+	}
+
+	if (key == '-' || key == '_') { //Reducir, girar o mover en sentido contrario
+		if (selModelo >= 0 && modoEscalado) escalarSeleccionado(1.0f / 1.1f);
+		if (selModelo >= 0 && modoRotacion) rotarSeleccionado(-5.0f);
+		if (selModelo >= 0 && modoTraslacion) trasladarSeleccionado(-0.25f);
+		return true;
+	}
+
+	if (key == 'r' || key == 'R') { //Volver al valor original de lo que se está editando
+		if (selModelo < 0) return true;
+		Instance& s = models[selModelo].instances[selCopia];
+		if (modoRotacion) {
+			s.editRotation = glm::mat4(1.0f); //Sin rotación
+		}
+		else if (modoTraslacion) {
+			s.position = s.posInicial; //Posición original
+			s.originalPosition = s.posInicial;
+		}
+		else {
+			s.scale = glm::vec3(s.escalaInicial); //Escala con la que se cargó el modelo
+		}
+		updateInstance(s);
+		return true;
+	}
+
+	return false; //No es una tecla del editor: la usa la cámara
+}
+
+void escalarSeleccionado(float factor) {
+	Instance& s = models[selModelo].instances[selCopia];
+	float minimo = s.escalaInicial / 20.0f; //Límites relativos a la escala de carga: entre 1/20 y 20 veces,
+	float maximo = s.escalaInicial * 20.0f; //para que el objeto no desaparezca ni sea gigante
+	if (ejeEditor == 0 || ejeEditor == 1) s.scale.x = glm::clamp(s.scale.x * factor, minimo, maximo);
+	if (ejeEditor == 0 || ejeEditor == 2) s.scale.y = glm::clamp(s.scale.y * factor, minimo, maximo);
+	if (ejeEditor == 0 || ejeEditor == 3) s.scale.z = glm::clamp(s.scale.z * factor, minimo, maximo);
+	updateInstance(s);
+	std::cout << "Escala: (" << s.scale.x << ", " << s.scale.y << ", " << s.scale.z << ")" << std::endl;
+}
+
+void rotarSeleccionado(float grados) {
+	Instance& s = models[selModelo].instances[selCopia];
+	glm::vec3 eje(0.0f, 1.0f, 0.0f); //Por defecto, eje Y
+	if (ejeEditor == 1) eje = glm::vec3(1.0f, 0.0f, 0.0f);
+	if (ejeEditor == 3) eje = glm::vec3(0.0f, 0.0f, 1.0f);
+
+	//Acumulamos el giro sobre los ejes del propio objeto (multiplicando por la derecha), igual que el escalado
+	glm::mat4 giro = glm::rotate(glm::mat4(1.0f), glm::radians(grados), eje);
+	s.editRotation = s.editRotation * giro;
+	updateInstance(s);
+	std::cout << "Rotado " << grados << " grados" << std::endl;
+}
+
+void trasladarSeleccionado(float distancia) {
+	Instance& s = models[selModelo].instances[selCopia];
+	glm::vec3 eje(1.0f, 0.0f, 0.0f); //Por defecto, eje X
+	if (ejeEditor == 2) eje = glm::vec3(0.0f, 1.0f, 0.0f);
+	if (ejeEditor == 3) eje = glm::vec3(0.0f, 0.0f, 1.0f);
+
+	//Se mueve sobre los ejes del mundo (no los del objeto, que puede estar rotado)
+	s.position += eje * distancia;
+	s.originalPosition += eje * distancia; //La luciérnaga vuela alrededor de originalPosition (idleFunc): si no la movemos también, volvería a su sitio
+	updateInstance(s);
+	std::cout << "Posicion: (" << s.originalPosition.x << ", " << s.originalPosition.y << ", " << s.originalPosition.z << ")" << std::endl;
+}
+
+//Intersección entre el rayo (o + t*d, con t entre 0 y 1) y una caja alineada con los ejes
+bool rayoCaja(glm::vec3 o, glm::vec3 d, glm::vec3 bmin, glm::vec3 bmax, float& t) {
+	float tmin = 0.0f, tmax = 1.0f;
+	for (int i = 0; i < 3; ++i) { //Un par de planos por cada eje
+		if (fabs(d[i]) < 1e-8f) {
+			if (o[i] < bmin[i] || o[i] > bmax[i]) return false; //Rayo paralelo a los planos y fuera de ellos
+		}
+		else {
+			float t1 = (bmin[i] - o[i]) / d[i];
+			float t2 = (bmax[i] - o[i]) / d[i];
+			if (t1 > t2) { float aux = t1; t1 = t2; t2 = aux; }
+			if (t1 > tmin) tmin = t1;
+			if (t2 < tmax) tmax = t2;
+			if (tmin > tmax) return false; //Los intervalos no se solapan: el rayo no toca la caja
+		}
+	}
+	t = tmin;
+	return true;
+}
+
