@@ -83,31 +83,37 @@ float farPlane = 30.0f; // Plano far
 int timer;
 
 //VARIABLES MANEJO DE LUCES 
-bool lightOn = false; //nos indica si estamos modificanco luces (true) o no
-char selectLight = ' '; //variable que guarda la luz F(focal), D(direccional), R(rim)
+bool lightOn = false; // Indica si estamos modificanco luces (true) o no
+char selectLight = ' '; // Guarda la luz a modificar: F(focal), D(direccional), R(rim)
 
-glm::vec3 posFocal = glm::vec3(0.0f, 2.0f, 2.0f); //la posicion inicial de la focal
-float intensityFocal = 0.5f; //intensidad inicial de la focal
+// Luz focal
+glm::vec3 posFocal = glm::vec3(0.0f, 2.0f, 0.0f); // Posición inicial
+float intensityFocal = 1.0f; // Intensidad inicial
 
-glm::vec3 dirDireccional = glm::vec3(-0.5f, -1.0f, -0.5f);//donde apunta la luz direccional
-float intensityDireccional = 0.4f; //intensidad inicial de la direccional 
+// Luz direccional
+glm::vec3 dirDireccional = glm::vec3(-0.5f, -1.0f, -0.3f); // Dirección inicial
+float intensityDireccional = 1.0f; // Intensidad inicial
 
-glm::vec3 colorRim = glm::vec3(0.2f, 0.7f, 1.0f); //color inicial de rim
-float intensityRim = 0.3f; //intensidad inicial de rim
-int numColorRim = 0; //variable para ir cambiando los colores de rim
+// Luz de contorno
+glm::vec3 dirRim = glm::vec3(0.45f, -0.2f, 1.0f); // Dirección inicial
+float intensityRim = 1.0f; // Intensidad inicial 
+//glm::vec3 colorRim = glm::vec3(0.2f, 0.7f, 1.0f); // Color inicial
+glm::vec3 colorRim = glm::vec3(0.2f, 0.6f, 0.9f); // Color inicial
+int numColorRim = 0; // Permite cambiar el color 
 
-int locPosFocal = -1; //guarda la posicion de la variable posFocal
-int locIntensityFocal = -1;
-int locDirDireccional = -1;
-int locIntensityDireccional = -1;
-int locColorRim = -1;
-int locIntensityRim = -1;
+// Uniforms
+int uPosFocal; 
+int uIntensityFocal;
+int uDirDirectional;
+int uIntensityDirectional;
+int uDirRim;
+int uIntensityRim;
+int uColorRim;
 
 // VARIABLES PARA EL MANEJO DE MODELOS
 // Idenficadores de los objetos de la escena
 int objId = -1;
 
-// Modelos cargados
 // -- MALLA
 struct Mesh {
 	unsigned int vao = 0;
@@ -373,15 +379,6 @@ void initShader(const char* vname, const char* fname) {
 		exit(-1);
 	}
 
-	//Busca en el shader los uniforms y guarda los ID, para modificar las luces
-	locPosFocal = glGetUniformLocation(program, "posFocal");
-	locIntensityFocal = glGetUniformLocation(program, "intensityFocal");
-	locDirDireccional = glGetUniformLocation(program, "dirDireccional");
-	locIntensityDireccional = glGetUniformLocation(program, "intensityDireccional");
-	locColorRim = glGetUniformLocation(program, "colorRim");
-	locIntensityRim = glGetUniformLocation(program, "intensityRim");
-
-
 	// -- Guardamos los identificadores de las variables --
 	// Si no se usan, directamente no se definen (-1)
 	// UNIFORMS
@@ -398,6 +395,15 @@ void initShader(const char* vname, const char* fname) {
 	inNormal = glGetAttribLocation(program, "inNormal");
 	inTexCoord = glGetAttribLocation(program, "inTexCoord");
 	inTangent = glGetAttribLocation(program, "inTangent");
+
+	// MANEJO DE LUCES
+	uPosFocal = glGetUniformLocation(program, "posFocal");
+	uIntensityFocal = glGetUniformLocation(program, "intensityFocal");
+	uDirDirectional = glGetUniformLocation(program, "dirDireccional");
+	uIntensityDirectional = glGetUniformLocation(program, "intensityDireccional");
+	uDirRim = glGetUniformLocation(program, "dirRim");
+	uColorRim = glGetUniformLocation(program, "colorRim");
+	uIntensityRim = glGetUniformLocation(program, "intensityRim");
 
 	// -- TEXTURAS --
 	// Buscamos donde están la texturas 
@@ -532,12 +538,12 @@ void renderFunc() {
 	glUseProgram(program);
 
 	//En el caso de que exista el shader y esté activo se le manda los valores actualizados para poder ser pintados
-	if (locPosFocal != -1) glUniform3fv(locPosFocal, 1, &posFocal.x);
-	if (locIntensityFocal != -1) glUniform1f(locIntensityFocal, intensityFocal);
-	if (locDirDireccional != -1) glUniform3fv(locDirDireccional, 1, &dirDireccional.x);
-	if (locIntensityDireccional != -1) glUniform1f(locIntensityDireccional, intensityDireccional);
-	if (locColorRim != -1) glUniform3fv(locColorRim, 1, &colorRim.x);
-	if (locIntensityRim != -1) glUniform1f(locIntensityRim, intensityRim);
+	if (uPosFocal != -1) glUniform3fv(uPosFocal, 1, &posFocal.x);
+	if (uIntensityFocal != -1) glUniform1f(uIntensityFocal, intensityFocal);
+	if (uDirDirectional != -1) glUniform3fv(uDirDirectional, 1, &dirDireccional.x);
+	if (uIntensityDirectional != -1) glUniform1f(uIntensityDirectional, intensityDireccional);
+	if (uColorRim != -1) glUniform3fv(uColorRim, 1, &colorRim.x);
+	if (uIntensityRim != -1) glUniform1f(uIntensityRim, intensityRim);
 
 	// ------- RENDERIZADO DE MODELO (de todas las mallas) -------
 	for (const Model& model : models) { // Recorremos todas las mallas
@@ -713,8 +719,14 @@ void keyboardFunc(unsigned char key, int x, int y) {
 			if (selectLight == 'D') intensityDireccional -= 0.2; //baja 0.2 la intensidad de la direccional
 			if (selectLight == 'R') intensityRim -= 0.2; //baja 0.2 la intensidad de rim 
 			std::cout << "Bajando la intensidad" << std::endl;
+			
+			intensityFocal = glm::max(intensityFocal, 0.0f); // Solo valores positivos
+			intensityDireccional = glm::max(intensityDireccional, 0.0f);
+			intensityRim= glm::max(intensityRim, 0.0f);
+
 			return;
 		}
+
 		//Para mover la luz Focal
 		if (selectLight == 'F') {
 			if (key == 'V' || key == 'v') {
@@ -1231,6 +1243,8 @@ void createSkybox() {
 	models.push_back(skybox);
 	updateModel(models.back());
 }
+
+// ---------------------- MANEJO DE LUCES ----------------------
 
 // ---------------------- EDITOR DE OBJETOS ----------------------
 void seleccionarObjeto(int mx, int my) {
