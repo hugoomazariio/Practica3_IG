@@ -226,7 +226,7 @@ int main(int argc, char** argv)
 
 	initContext(argc, argv);
 	initOGL();
-	initShader("../shaders_P3/shader.v1.vert", "../shaders_P3/shader.v1.frag");
+	initShader("../shaders_P3/shader.v2.vert", "../shaders_P3/shader.v2.frag");
 	initObj();
 
 	// Creamos un bucle de espera para que glut pueda manejar la entrada del usuario + idleFunc
