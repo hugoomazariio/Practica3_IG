@@ -311,9 +311,6 @@ void initOGL() {
 
 	//Construimos la matriz de vista
 	view = glm::lookAt(cameraPos, targetPos, upVector); // GLM recibe la posición de la cámara, del target y del vector UP para calcular automaticamente la matriz de vista
-
-	std::cout << "Selecciona un objeto con el ratón para editarlo." << std::endl;
-	std::cout << "Pulsa la tecla L para entrar al menú de manejo de luces" << std::endl;
 }
 
 // ------- DESTRUCCIÓN DE OBJETOS ------- 
@@ -451,8 +448,9 @@ void initObj() {
 
 	// Caja de cielo
 	createSkybox();
-
-	// DEPURACIÓN: exit(-1) para que se cierre el programa al fallar una carga. Para que sea más limpio podríamos cambiar el initObj para que devuelva un bool, y en el main poner que si !initObj que salga un error en consola y se cierre el programa. 
+	
+	std::cout << "Selecciona un objeto con el ratón para editarlo." << std::endl;
+	std::cout << "Pulsa la tecla L para entrar al modo de manejo de luces." << std::endl;
 }
 
 // ------- CONFIGURACIÓN DE SHADERS -------
@@ -669,7 +667,13 @@ void idleFunc() {
 
 // ------- BCs -------
 void keyboardFunc(unsigned char key, int x, int y) {
+	// TECLAS DE LUCES (L, R, D, F, +, -, X, C, V, B, N, M)
+	if (teclaLuces(key)) return; // Si es una tecla del manejo de luces, no mueve la cámara
 
+	// TECLAS DEL EDITOR DE OBJETOS (1, 2, 3, X, Y, Z, +, -, R)
+		if (teclaEditor(key)) return; // Si es una tecla del editor, ya está tratada y no mueve la cámara
+	
+	/*
 	//TECLAS PARA MANEJAR LUCES
 	if (key == 'L' || key == 'l') { //Tecla que nos permite modificar las luces 
 		lightOn = !lightOn; //si estaba en true pasa a false y viceversa
@@ -807,13 +811,8 @@ void keyboardFunc(unsigned char key, int x, int y) {
 
 		return;//con esto evitamos que con las teclas WASD QE muevan la camara mientras LightOn esté activo
 	}
-
-	// TECLAS DE LUCES (L, R, D, F, +, -, X, C, V, B, N, M)
-	if (teclaLuces(key)) return; // Si es una tecla del manejo de luces, no mueve la cámara
-
-	// TECLAS DEL EDITOR DE OBJETOS (1, 2, 3, X, Y, Z, +, -, R)
-	if (teclaEditor(key)) return; // Si es una tecla del editor, ya está tratada y no mueve la cámara
-
+	*/
+	
 	//MOVIMIENTO DE LA CÁMARA MEDIANTE TECLADO
 	float cameraSpeed = 0.5f; // Distancia que sumamos o restamos para mover la cámara
 	float rotationSpeed = 5.0f; // Ángulo que sumamos o restamos para girar la cámara
@@ -1256,8 +1255,141 @@ void createSkybox() {
 // ---------------------- MANEJO DE LUCES ----------------------
 bool teclaLuces(unsigned char key) {
 
+	// -- Entrar y salir del modo luces
+	if (key == 'L' || key == 'l') {
+		lightOn = !lightOn; // Si estaba en true pasa a false y viceversa
+		
+		if (lightOn) { // Al entrar en el editor de luces, se sale del editor de modelos
+			modoEscalado = false;
+			modoRotacion = false;
+			modoTraslacion = false;
+			std::cout << "Se ha activado la modificacion de luces. Pulsa F (focal), D (direccional), R (rim)." << std::endl;
+		} else {
+			std::cout << "Se ha desactivado la modificación de luces." << std::endl;
+		}
+
+		return true;
+	}
+
+	// Si hay un objeto seleccionado y pulsamos 1, 2 o 3, dejamos de modificar luces y pasamos al editor de objetos
+	if ((key == '1' || key == '2' || key == '3') && selModelo >= 0 && lightOn) {
+		lightOn = false;
+		std::cout << "Se ha desactivado la modificacion de luces: ahora puedes editar el objeto." << std::endl;
+	}
+
+	// Si no estamos en modo luces, la tecla no es de aquí
+	if (!lightOn) return false; 
+
+	// -- Selección de luz
+	// Seleccion de luz focal
+	if (key == 'F' || key == 'f') {
+		selectLight = 'F';
+		std::cout << "Luz Focal seleccionada. Para subir o bajar la intensidad pulsa + o -. Pulsa V o B para mover la luz en +-X, pulsa N o M para moverla en +-Y y pulsa H o J para moverla en +-Z." << std::endl;
+		return true;
+	}
+	// Seleccion de luz direccional
+	if (key == 'D' || key == 'd') {
+		selectLight = 'D';
+		std::cout << "Luz Direccional seleccionada. Para subir o bajar la intensidad pulsa + o -. Pulsa V o B para mover la luz en +-X, pulsa N o M para moverla en +-Y y pulsa H o J para moverla en +-Z." << std::endl;
+		return true;
+	}
+	// Seleccion de luz rim
+	if (key == 'R' || key == 'r') {
+		selectLight = 'R';
+		std::cout << "Luz Rim seleccionada. Para subir o bajar la intensidad pulsa + o -. Pulsa V o B para mover la luz en +-X, pulsa N o M para moverla en +-Y y pulsa H o J para moverla en +-Z. Pulsa C para cambiar el color." << std::endl;
+		return true;
+	}
+
+	// -- Manejo de intensidad
+	if (key == '+') {
+		if (selectLight == 'F') {
+			intensityFocal += 0.1;
+			std::cout << "Subiendo la intensidad de la luz focal: " << intensityFocal << std::endl;
+		}
+		if (selectLight == 'D') {
+			intensityDirectional += 0.1;
+			std::cout << "Subiendo la intensidad de la luz direccional: " << intensityDirectional << std::endl;
+		}
+		if (selectLight == 'R') {
+			intensityRim += 0.1;
+			std::cout << "Subiendo la intensidad de la luz de contorno: " << intensityRim << std::endl;
+
+		}
+		return true;
+	}
+
+	if (key == '-') {
+		if (selectLight == 'F') {
+			intensityFocal -= 0.1;
+			intensityFocal = glm::max(intensityFocal, 0.0f); // Solo valores positivos
+			std::cout << "Bajando la intensidad de la luz focal: " << intensityFocal << std::endl;
+		}
+		if (selectLight == 'D') {
+			intensityDirectional -= 0.1;
+			intensityDirectional = glm::max(intensityDirectional, 0.0f);
+			std::cout << "Bajando la intensidad de la luz direccional: " << intensityDirectional << std::endl;
+		}
+		if (selectLight == 'R') {
+			intensityRim -= 0.1;
+			intensityRim = glm::max(intensityRim, 0.0f);
+			std::cout << "Bajando la intensidad de la luz de contorno: " << intensityRim << std::endl;
+		}
+		return true;
+	}
+
+	// -- Mover luz focal
+	if (selectLight == 'F') {
+		if (key == 'V' || key == 'v') posFocal.x -= 0.25f;
+		else if (key == 'B' || key == 'b') posFocal.x += 0.25f;
+		else if (key == 'N' || key == 'n') posFocal.y -= 0.25f;
+		else if (key == 'M' || key == 'm') posFocal.y += 0.25f;
+		else if (key == 'J' || key == 'j') posFocal.z -= 0.25f;
+		else if (key == 'H' || key == 'h') posFocal.z += 0.25f;
+			
+		std::cout << "Posicion focal: (" << posFocal.x << ", " << posFocal.y << ", " << posFocal.z << ")" << std::endl;
+		return true;
+	}
+
+	// -- Mover la luz direccional
+	if (selectLight == 'D') {
+		if (key == 'V' || key == 'v') dirDirectional.x -= 0.25f;
+		else if (key == 'B' || key == 'b') dirDirectional.x += 0.25f;
+		else if (key == 'N' || key == 'n') dirDirectional.y -= 0.25f;
+		else if (key == 'M' || key == 'm') dirDirectional.y += 0.25f;
+		else if (key == 'J' || key == 'j') dirDirectional.z -= 0.25f;
+		else if (key == 'H' || key == 'h') dirDirectional.z += 0.25f;
+		std::cout << "Dirección (luz direccional): (" << dirDirectional.x << ", " << dirDirectional.y << ", " << dirDirectional.z << ")" << std::endl;
+
+		return true;
+	}
+
+	// -- Modificar el color de la luz de contorno
+	if (selectLight == 'R' && (key == 'C' || key == 'c')) {
+		numColorRim = (numColorRim + 1) % 4;
+		if (numColorRim == 0) colorRim = glm::vec3(0.2f, 0.2f, 0.9f);
+		if (numColorRim == 1) colorRim = glm::vec3(1.0f, 0.2f, 0.6f);
+		if (numColorRim == 2) colorRim = glm::vec3(1.0f, 0.8f, 0.2f);
+		if (numColorRim == 3) colorRim = glm::vec3(0.4f, 1.0f, 0.5f);
+		std::cout << "Has cambiado el color de la luz rim" << std::endl;
+		return true;
+	}
+
+	// -- Mover la luz de contorno
+	if (selectLight == 'R') {
+		if (key == 'V' || key == 'v') dirRim.x -= 0.25f;
+		else if (key == 'B' || key == 'b') dirRim.x += 0.25f;
+		else if (key == 'N' || key == 'n') dirRim.y -= 0.25f;
+		else if (key == 'M' || key == 'm') dirRim.y += 0.25f;
+		else if (key == 'J' || key == 'j') dirRim.z -= 0.25f;
+		else if (key == 'H' || key == 'h') dirRim.z += 0.25f;
+		std::cout << "Dirección (luz de contorno): (" << dirRim.x << ", " << dirRim.y << ", " << dirRim.z << ")" << std::endl;
+
+		return true;
+	}
+
 	return true;
 }
+
 
 // ---------------------- EDITOR DE OBJETOS ----------------------
 void seleccionarObjeto(int mx, int my) {
