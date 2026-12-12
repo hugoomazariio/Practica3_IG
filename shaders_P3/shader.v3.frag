@@ -28,7 +28,6 @@ uniform vec3 dirRim;
 uniform float intensityRim;
 uniform vec3 colorRim;
 
-
 out vec4 outColor;
 
 // Propiedades del objeto

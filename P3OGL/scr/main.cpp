@@ -97,7 +97,6 @@ float intensityDirectional = 1.0f; // Intensidad inicial
 // Luz de contorno
 glm::vec3 dirRim = glm::vec3(0.45f, -0.2f, 1.0f); // Dirección inicial
 float intensityRim = 1.0f; // Intensidad inicial 
-//glm::vec3 colorRim = glm::vec3(0.2f, 0.7f, 1.0f); // Color inicial
 glm::vec3 colorRim = glm::vec3(0.2f, 0.2f, 0.9f); // Color inicial
 int numColorRim = 0; // Permite cambiar el color 
 
@@ -391,13 +390,6 @@ void initShader(const char* vname, const char* fname) {
 	uViewMat = glGetUniformLocation(program, "view");
 	uTimer = glGetUniformLocation(program, "timer");
 
-	// VARIABLES DE ENTRADA (in)
-	inPos = glGetAttribLocation(program, "inPos");
-	inColor = glGetAttribLocation(program, "inColor");
-	inNormal = glGetAttribLocation(program, "inNormal");
-	inTexCoord = glGetAttribLocation(program, "inTexCoord");
-	inTangent = glGetAttribLocation(program, "inTangent");
-
 	// MANEJO DE LUCES
 	uPosFocal = glGetUniformLocation(program, "posFocal");
 	uIntensityFocal = glGetUniformLocation(program, "intensityFocal");
@@ -407,8 +399,14 @@ void initShader(const char* vname, const char* fname) {
 	uColorRim = glGetUniformLocation(program, "colorRim");
 	uIntensityRim = glGetUniformLocation(program, "intensityRim");
 
-	// -- TEXTURAS --
-	// Buscamos donde están la texturas 
+	// VARIABLES DE ENTRADA (in)
+	inPos = glGetAttribLocation(program, "inPos");
+	inColor = glGetAttribLocation(program, "inColor");
+	inNormal = glGetAttribLocation(program, "inNormal");
+	inTexCoord = glGetAttribLocation(program, "inTexCoord");
+	inTangent = glGetAttribLocation(program, "inTangent");
+
+	// TEXTURAS
 	uColorTex = glGetUniformLocation(program, "colorTex");
 	uEmiTex = glGetUniformLocation(program, "emiTex");
 	uNormalTex = glGetUniformLocation(program, "normalTex");
@@ -418,7 +416,6 @@ void initShader(const char* vname, const char* fname) {
 }
 
 // ------- CARGA DE OBJETOS ------- 
-
 void initObj() {
 	// Moto
 	if (!DoTheImportThing("../3D_assets/Bike/Bike.obj", 0.7f, glm::vec3(0.3f, 0.0f, -1.0f), glm::vec3(0.0, -30.0, 0.0f), "../3D_assets/Bike/Bike_Textures/Bike_Atlas_BaseColor.png",
@@ -667,151 +664,11 @@ void idleFunc() {
 
 // ------- BCs -------
 void keyboardFunc(unsigned char key, int x, int y) {
-	// TECLAS DE LUCES (L, R, D, F, +, -, X, C, V, B, N, M)
+	// TECLAS DE LUCES (L, R, D, F, +, -, V, B, N, M, H, J)
 	if (teclaLuces(key)) return; // Si es una tecla del manejo de luces, no mueve la cámara
 
 	// TECLAS DEL EDITOR DE OBJETOS (1, 2, 3, X, Y, Z, +, -, R)
-		if (teclaEditor(key)) return; // Si es una tecla del editor, ya está tratada y no mueve la cámara
-	
-	/*
-	//TECLAS PARA MANEJAR LUCES
-	if (key == 'L' || key == 'l') { //Tecla que nos permite modificar las luces 
-		lightOn = !lightOn; //si estaba en true pasa a false y viceversa
-		if (lightOn) { //si la variable estaba en true
-			modoEscalado = false; // Al tocar luces se sale de cualquier modo del editor
-			modoRotacion = false;
-			modoTraslacion = false;
-			std::cout << "Se ha activado la modificacion de luces. Pulsa F (focal), D (direccional), R (rim)" << std::endl;
-		}
-		else {
-			std::cout << "Se ha desactivado la modificación de luces" << std::endl;
-		}
-		return;
-	}
-
-	// Si hay un objeto seleccionado y pulsamos 1, 2 o 3, dejamos de modificar luces y pasamos al editor de objetos
-	if ((key == '1' || key == '2' || key == '3') && selModelo >= 0 && lightOn) {
-		lightOn = false;
-		std::cout << "Se ha desactivado la modificacion de luces: ahora puedes editar el objeto" << std::endl;
-	}
-
-	if (lightOn) {//si lightOn está en true nos permite modificar luces
-		//seleccion de luz focal
-		if (key == 'F' || key == 'f') {
-			selectLight = 'F';
-			std::cout << "Luz Focal seleccionada. Para subir o bajar la intensidad pulsa + o -. Pulsa H o J para mover la luz en +-X, pulsa K o L para moverla en +-Y y pulsa U o I para moverla en +-Z " << std::endl;
-			return;
-		}
-		//seleccion de luz direccional
-		if (key == 'D' || key == 'd') {
-			selectLight = 'D';
-			std::cout << "Luz Direccional seleccionada. Para subir o bajar la intensidad pulsa + o -. Pulsa H o J para mover la luz en +-X, pulsa K o L para moverla en +-Y y pulsa U o I para moverla en +-Z " << std::endl;
-			return;
-		}
-		//seleccion de luz rim
-		if (key == 'R' || key == 'r') {
-			selectLight = 'R';
-			std::cout << "Luz Rim seleccionada. Para subir o bajar la intensidad pulsa + o -. Pulsa H o J para mover la luz en +-X, pulsa K o L para moverla en +-Y y pulsa U o I para moverla en +-Z" << std::endl;
-			return;
-		}
-
-		if (key == '+') {
-			if (selectLight == 'F') intensityFocal += 0.2; //sube 0.2 la intensidad de la Focal 
-			if (selectLight == 'D') intensityDirectional += 0.2; //sube 0.2 la intensidad de la direccional
-			if (selectLight == 'R') intensityRim += 0.2; //sube 0.2 la intensidad de rim 
-			std::cout << "Subiendo la intensidad" << std::endl;
-			return;
-		}
-
-		if (key == '-') {
-			if (selectLight == 'F') intensityFocal -= 0.2; //baja 0.2 la intensidad de la Focal 
-			if (selectLight == 'D') intensityDirectional -= 0.2; //baja 0.2 la intensidad de la direccional
-			if (selectLight == 'R') intensityRim -= 0.2; //baja 0.2 la intensidad de rim 
-			std::cout << "Bajando la intensidad" << std::endl;
-			
-			intensityFocal = glm::max(intensityFocal, 0.0f); // Solo valores positivos
-			intensityDirectional = glm::max(intensityDirectional, 0.0f);
-			intensityRim= glm::max(intensityRim, 0.0f);
-
-			return;
-		}
-
-		//Para mover la luz Focal
-		if (selectLight == 'F') {
-			if (key == 'V' || key == 'v') {
-				posFocal.x -= 0.25f;
-				std::cout << "Moviendo la luz en direccion -X" << std::endl;
-
-			}
-			else if (key == 'B' || key == 'b') {
-				posFocal.x += 0.25f;
-				std::cout << "Moviendo la luz en direccion +X" << std::endl;
-
-			}
-			else if (key == 'N' || key == 'n') {
-				posFocal.y -= 0.25f;
-				std::cout << "Moviendo la luz en direccion -Y" << std::endl;
-
-			}
-			else if (key == 'M' || key == 'm') {
-				posFocal.y += 0.25f;
-				std::cout << "Moviendo la luz en direccion +Y" << std::endl;
-
-			}
-			else if (key == 'J' || key == 'j') {
-				posFocal.z -= 0.25f;
-				std::cout << "Moviendo la luz en direccion -Z" << std::endl;
-
-			}
-			else if (key == 'H' || key == 'h') {
-				posFocal.z += 0.25f;
-				std::cout << "Moviendo la luz en direccion +Z" << std::endl;
-			}
-			return;
-		}
-		//Para mover la luz direccional
-		if (selectLight == 'D') {
-			if (key == 'V' || key == 'v') {
-				dirDirectional.x -= 0.25f;
-				std::cout << "Moviendo la luz en direccion -X" << std::endl;
-			}
-			else if (key == 'B' || key == 'b') {
-				dirDirectional.x += 0.25f;
-				std::cout << "Moviendo la luz en direccion +X" << std::endl;
-			}
-			else if (key == 'N' || key == 'n') {
-				dirDirectional.y -= 0.25f;
-				std::cout << "Moviendo la luz en direccion -Y" << std::endl;
-			}
-			else if (key == 'M' || key == 'm') {
-				dirDirectional.y += 0.25f;
-				std::cout << "Moviendo la luz en direccion +Y" << std::endl;
-			}
-			else if (key == 'J' || key == 'j') {
-				dirDirectional.z -= 0.25f;
-				std::cout << "Moviendo la luz en direccion -Z" << std::endl;
-			}
-			else if (key == 'H' || key == 'h') {
-				dirDirectional.z += 0.25f;
-				std::cout << "Moviendo la luz en direccion +Z" << std::endl;
-			}
-			return;
-		}
-
-		//Para modificar el color de la luz rim
-		if (selectLight == 'R' && (key == 'C' || key == 'c')) {
-			numColorRim = (numColorRim + 1) % 4;
-			if (numColorRim == 0) colorRim = glm::vec3(0.2f, 0.2f, 0.9f);
-			if (numColorRim == 1) colorRim = glm::vec3(1.0f, 0.2f, 0.6f);
-			if (numColorRim == 2) colorRim = glm::vec3(1.0f, 0.8f, 0.2f);
-			if (numColorRim == 3) colorRim = glm::vec3(0.4f, 1.0f, 0.5f);
-			std::cout << "Has cambiado el color de la luz rim" << std::endl;
-			return;
-		}
-
-		return;//con esto evitamos que con las teclas WASD QE muevan la camara mientras LightOn esté activo
-	}
-	*/
+	if (teclaEditor(key)) return; // Si es una tecla del editor, ya está tratada y no mueve la cámara
 	
 	//MOVIMIENTO DE LA CÁMARA MEDIANTE TECLADO
 	float cameraSpeed = 0.5f; // Distancia que sumamos o restamos para mover la cámara
@@ -1142,7 +999,7 @@ int createObj(unsigned int nTriangles, unsigned int nVertex,
 		glBindBuffer(GL_ARRAY_BUFFER, vbo); // Enlaza el buffer creado
 		glBufferData(GL_ARRAY_BUFFER, nVertex * comps * sizeof(float), data, GL_STATIC_DRAW); // Copia los datos de la CPU en la GPU. Tamaño = Vértices * componentes * 4 bytes
 		glVertexAttribPointer(loc, comps, GL_FLOAT, GL_FALSE, 0, 0); // El atributo loc lee comps por vértice del buffer bindenado hasta ahora
-		glEnableVertexAttribArray(loc); // Activamos el canal para que el shader lo peuda leer
+		glEnableVertexAttribArray(loc); // Activamos el canal para que el shader lo pueda leer
 
 		};
 
@@ -1389,7 +1246,6 @@ bool teclaLuces(unsigned char key) {
 
 	return true;
 }
-
 
 // ---------------------- EDITOR DE OBJETOS ----------------------
 void seleccionarObjeto(int mx, int my) {
