@@ -76,7 +76,7 @@ void main()
 	 N = normalize (TBN * normTex);
 
 	 // ------- Niebla ------- 
-	  float fogHeight = 0.6;
+	  float fogHeight = 0.5;
 	  float fogThickness = 0.5;
 	  float heightFactor = 1.0 - smoothstep (fogHeight - fogThickness, fogHeight, worldPos.y);
 
@@ -135,27 +135,23 @@ vec3 shade() {
 
 	// LUCES DIRECCIONALES
 		// -- Simulación de luz de la luna --
-	//vec3 direcMoonlight = normalize(vec3 (-0.5, -1.0, -0.3)); //Es la misma para cualquier objeto
 	vec3 direcMoonlight = normalize(vec3 (dirDirectional));
 	direcMoonlight = (view * vec4(direcMoonlight, 0.0)).xyz; //Lo pasamos a coordenadas de cámara
 	c += phong(-direcMoonlight, vec3(0.35, 0.4, 0.6) * intensityDirectional, vec3(0.5, 0.55, 0.7) * intensityDirectional); // L = -D
 
-		// -- "Rim light" -- 
-	//vec3 direcRimLight = normalize(vec3 (0.45, -0.2, 1.0)); //La dejamos en coordenadas de cámara para que siempre se sitúe detrás de los objetos
 	vec3 direcRimLight = normalize(vec3 (dirRim));
 	direcRimLight = (view * vec4(direcRimLight, 0.0)).xyz; //Lo pasamos a coordenadas de cámara
-	//c += phong (-direcRimLight, vec3(0.2, 0.6, 0.9), vec3(0.3, 0.5, 1.0));
 	c += phong(-direcRimLight, colorRim * intensityRim, colorRim * intensityRim);
 
-
 	// LUZ PUNTUAL (luciérnaga)
-	float angFirefly = mod(time * 0.001f, 2.0 * M_PI); //Ángulo de movimiento de la luciernaga
-	vec3 centre = vec3(-0.4f, 0.0f, -2.0f); //Centro de la órbita
-	float radius = 0.5f; //Radio de la óribita de la luciernaga
+	/*
+	float angFirefly = mod(time * 0.001f, 2.0 * M_PI); // Ángulo de movimiento de la luciernaga
+	vec3 centre = vec3(-0.4f, 0.0f, -2.0f); // Centro de la órbita
+	float radius = 0.5f; // Radio de la óribita de la luciernaga
 
-	float flickVel = time / 5000.0; //Dividimos el tiempo para que el parpadeo no vaya demasiado rápido
+	float flickVel = time / 5000.0; // Dividimos el tiempo para que el parpadeo no vaya demasiado rápido
 	float wave = 0.5 + 0.5 * sin(flickVel * M_PI); // Onda que va de 0 a 1
-	float fireflyFlickering = 0.2 + 0.8 * pow(wave, 2.0); //Parpadeo de la luciernaga
+	float fireflyFlickering = 0.2 + 0.8 * pow(wave, 2.0); // Parpadeo de la luciernaga
 
 	vec3 fireflyColor = vec3(0.2, 0.9, 0.3) * fireflyFlickering;
 
@@ -164,17 +160,16 @@ vec3 shade() {
 								centre.y + 1.0 + sin(angFirefly * 3.0) * 0.3,
 								centre.z + sin(angFirefly) * radius);
 
-	vec3 posLFireflyCam = (view * vec4(posLightFirefly, 1.0)).xyz; //Lo pasamos a coordenadas de cámara
+	vec3 posLFireflyCam = (view * vec4(posLightFirefly, 1.0)).xyz; // Lo pasamos a coordenadas de cámara
 	vec3 LL = (posLFireflyCam - pos); //Vector de luz
 
 	float dL = length(LL); //Distancia entre la luz y el punto (la luciernaga)
 	float atenuationL = 1.0 / (1.0 + 0.7 * dL + 1.8 * dL * dL); 
 
 	c += phong (normalize(LL), fireflyColor * atenuationL, fireflyColor * atenuationL);
-
+	*/
 
 	// LUZ FOCAL
-	//vec3 posFocalLight = vec3 (0.0, 2.0, 0.0);
 	vec3 posFocalLight = vec3(posFocal);
 	posFocalLight = (view * vec4(posFocalLight, 1.0)).xyz; // Lo pasamos a coordenadas de cámara
 
@@ -187,9 +182,9 @@ vec3 shade() {
 	float corte = 25; // Ángulo de corte
 	float penumbra = 30; // Ángulo de penumbra
 	
-	float foco = smoothstep(cos(radians(penumbra)), cos(radians(corte)), cosAngle); //Realizamos una interpolación para suavizar la luz
+	float foco = smoothstep(cos(radians(penumbra)), cos(radians(corte)), cosAngle); // Realizamos una interpolación para suavizar la luz
 
-	c += phong(normalize(LF), vec3(0.55, 0.6, 0.1) * foco * intensityFocal, vec3(0.75) * foco) * intensityFocal;
+	c += phong(normalize(LF), vec3(0.45, 0.5, 0.05) * foco * intensityFocal, vec3(0.35) * foco * intensityFocal) ;
 
 	// COMPONENTE EMISIVA (solo una vez)
 	c += Ke;

@@ -91,14 +91,14 @@ glm::vec3 posFocal = glm::vec3(0.0f, 2.0f, 0.0f); // Posición inicial
 float intensityFocal = 1.0f; // Intensidad inicial
 
 // Luz direccional
-glm::vec3 dirDireccional = glm::vec3(-0.5f, -1.0f, -0.3f); // Dirección inicial
-float intensityDireccional = 1.0f; // Intensidad inicial
+glm::vec3 dirDirectional = glm::vec3(-0.5f, -1.0f, -0.3f); // Dirección inicial
+float intensityDirectional = 1.0f; // Intensidad inicial
 
 // Luz de contorno
 glm::vec3 dirRim = glm::vec3(0.45f, -0.2f, 1.0f); // Dirección inicial
 float intensityRim = 1.0f; // Intensidad inicial 
 //glm::vec3 colorRim = glm::vec3(0.2f, 0.7f, 1.0f); // Color inicial
-glm::vec3 colorRim = glm::vec3(0.2f, 0.6f, 0.9f); // Color inicial
+glm::vec3 colorRim = glm::vec3(0.2f, 0.2f, 0.9f); // Color inicial
 int numColorRim = 0; // Permite cambiar el color 
 
 // Uniforms
@@ -217,6 +217,8 @@ void updateInstance(Instance& inst); // Recalcula la matriz de una instancia
 // Función de instanciación
 int createInstance(int modelIndex, glm::vec3 pos);
 
+// Función del manejo de luces
+bool teclaLuces(unsigned char key);
 
 // Funciones del editor de objetos
 void seleccionarObjeto(int mx, int my);
@@ -309,6 +311,9 @@ void initOGL() {
 
 	//Construimos la matriz de vista
 	view = glm::lookAt(cameraPos, targetPos, upVector); // GLM recibe la posición de la cámara, del target y del vector UP para calcular automaticamente la matriz de vista
+
+	std::cout << "Selecciona un objeto con el ratón para editarlo." << std::endl;
+	std::cout << "Pulsa la tecla L para entrar al menú de manejo de luces" << std::endl;
 }
 
 // ------- DESTRUCCIÓN DE OBJETOS ------- 
@@ -399,8 +404,8 @@ void initShader(const char* vname, const char* fname) {
 	// MANEJO DE LUCES
 	uPosFocal = glGetUniformLocation(program, "posFocal");
 	uIntensityFocal = glGetUniformLocation(program, "intensityFocal");
-	uDirDirectional = glGetUniformLocation(program, "dirDireccional");
-	uIntensityDirectional = glGetUniformLocation(program, "intensityDireccional");
+	uDirDirectional = glGetUniformLocation(program, "dirDirectional");
+	uIntensityDirectional = glGetUniformLocation(program, "intensityDirectional");
 	uDirRim = glGetUniformLocation(program, "dirRim");
 	uColorRim = glGetUniformLocation(program, "colorRim");
 	uIntensityRim = glGetUniformLocation(program, "intensityRim");
@@ -540,8 +545,9 @@ void renderFunc() {
 	//En el caso de que exista el shader y esté activo se le manda los valores actualizados para poder ser pintados
 	if (uPosFocal != -1) glUniform3fv(uPosFocal, 1, &posFocal.x);
 	if (uIntensityFocal != -1) glUniform1f(uIntensityFocal, intensityFocal);
-	if (uDirDirectional != -1) glUniform3fv(uDirDirectional, 1, &dirDireccional.x);
-	if (uIntensityDirectional != -1) glUniform1f(uIntensityDirectional, intensityDireccional);
+	if (uDirDirectional != -1) glUniform3fv(uDirDirectional, 1, &dirDirectional.x);
+	if (uIntensityDirectional != -1) glUniform1f(uIntensityDirectional, intensityDirectional);
+	if (uDirRim != -1) glUniform3fv(uDirRim, 1, &dirRim.x);
 	if (uColorRim != -1) glUniform3fv(uColorRim, 1, &colorRim.x);
 	if (uIntensityRim != -1) glUniform1f(uIntensityRim, intensityRim);
 
@@ -665,7 +671,6 @@ void idleFunc() {
 void keyboardFunc(unsigned char key, int x, int y) {
 
 	//TECLAS PARA MANEJAR LUCES
-
 	if (key == 'L' || key == 'l') { //Tecla que nos permite modificar las luces 
 		lightOn = !lightOn; //si estaba en true pasa a false y viceversa
 		if (lightOn) { //si la variable estaba en true
@@ -708,7 +713,7 @@ void keyboardFunc(unsigned char key, int x, int y) {
 
 		if (key == '+') {
 			if (selectLight == 'F') intensityFocal += 0.2; //sube 0.2 la intensidad de la Focal 
-			if (selectLight == 'D') intensityDireccional += 0.2; //sube 0.2 la intensidad de la direccional
+			if (selectLight == 'D') intensityDirectional += 0.2; //sube 0.2 la intensidad de la direccional
 			if (selectLight == 'R') intensityRim += 0.2; //sube 0.2 la intensidad de rim 
 			std::cout << "Subiendo la intensidad" << std::endl;
 			return;
@@ -716,12 +721,12 @@ void keyboardFunc(unsigned char key, int x, int y) {
 
 		if (key == '-') {
 			if (selectLight == 'F') intensityFocal -= 0.2; //baja 0.2 la intensidad de la Focal 
-			if (selectLight == 'D') intensityDireccional -= 0.2; //baja 0.2 la intensidad de la direccional
+			if (selectLight == 'D') intensityDirectional -= 0.2; //baja 0.2 la intensidad de la direccional
 			if (selectLight == 'R') intensityRim -= 0.2; //baja 0.2 la intensidad de rim 
 			std::cout << "Bajando la intensidad" << std::endl;
 			
 			intensityFocal = glm::max(intensityFocal, 0.0f); // Solo valores positivos
-			intensityDireccional = glm::max(intensityDireccional, 0.0f);
+			intensityDirectional = glm::max(intensityDirectional, 0.0f);
 			intensityRim= glm::max(intensityRim, 0.0f);
 
 			return;
@@ -763,27 +768,27 @@ void keyboardFunc(unsigned char key, int x, int y) {
 		//Para mover la luz direccional
 		if (selectLight == 'D') {
 			if (key == 'V' || key == 'v') {
-				dirDireccional.x -= 0.25f;
+				dirDirectional.x -= 0.25f;
 				std::cout << "Moviendo la luz en direccion -X" << std::endl;
 			}
 			else if (key == 'B' || key == 'b') {
-				dirDireccional.x += 0.25f;
+				dirDirectional.x += 0.25f;
 				std::cout << "Moviendo la luz en direccion +X" << std::endl;
 			}
 			else if (key == 'N' || key == 'n') {
-				dirDireccional.y -= 0.25f;
+				dirDirectional.y -= 0.25f;
 				std::cout << "Moviendo la luz en direccion -Y" << std::endl;
 			}
 			else if (key == 'M' || key == 'm') {
-				dirDireccional.y += 0.25f;
+				dirDirectional.y += 0.25f;
 				std::cout << "Moviendo la luz en direccion +Y" << std::endl;
 			}
 			else if (key == 'J' || key == 'j') {
-				dirDireccional.z -= 0.25f;
+				dirDirectional.z -= 0.25f;
 				std::cout << "Moviendo la luz en direccion -Z" << std::endl;
 			}
 			else if (key == 'H' || key == 'h') {
-				dirDireccional.z += 0.25f;
+				dirDirectional.z += 0.25f;
 				std::cout << "Moviendo la luz en direccion +Z" << std::endl;
 			}
 			return;
@@ -792,7 +797,7 @@ void keyboardFunc(unsigned char key, int x, int y) {
 		//Para modificar el color de la luz rim
 		if (selectLight == 'R' && (key == 'C' || key == 'c')) {
 			numColorRim = (numColorRim + 1) % 4;
-			if (numColorRim == 0) colorRim = glm::vec3(0.2f, 0.7f, 1.0f);
+			if (numColorRim == 0) colorRim = glm::vec3(0.2f, 0.2f, 0.9f);
 			if (numColorRim == 1) colorRim = glm::vec3(1.0f, 0.2f, 0.6f);
 			if (numColorRim == 2) colorRim = glm::vec3(1.0f, 0.8f, 0.2f);
 			if (numColorRim == 3) colorRim = glm::vec3(0.4f, 1.0f, 0.5f);
@@ -802,6 +807,10 @@ void keyboardFunc(unsigned char key, int x, int y) {
 
 		return;//con esto evitamos que con las teclas WASD QE muevan la camara mientras LightOn esté activo
 	}
+
+	// TECLAS DE LUCES (L, R, D, F, +, -, X, C, V, B, N, M)
+	if (teclaLuces(key)) return; // Si es una tecla del manejo de luces, no mueve la cámara
+
 	// TECLAS DEL EDITOR DE OBJETOS (1, 2, 3, X, Y, Z, +, -, R)
 	if (teclaEditor(key)) return; // Si es una tecla del editor, ya está tratada y no mueve la cámara
 
@@ -1245,6 +1254,10 @@ void createSkybox() {
 }
 
 // ---------------------- MANEJO DE LUCES ----------------------
+bool teclaLuces(unsigned char key) {
+
+	return true;
+}
 
 // ---------------------- EDITOR DE OBJETOS ----------------------
 void seleccionarObjeto(int mx, int my) {
