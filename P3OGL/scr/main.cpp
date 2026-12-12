@@ -425,7 +425,7 @@ void initObj() {
 	if (!DoTheImportThing("../3D_assets/Sword/Sword.obj", 1.0f, glm::vec3(0.49f, 0.0f, -0.25f), glm::vec3(-10.0f, 0.0f, 15.0f), "../3D_assets/Sword/Sword_Textures/Espada_Diffuse.jpg",
 		"../3D_assets/Sword/Sword_Textures/Espada_Emissive.jpeg", "../3D_assets/Sword/Sword_Textures/Espada_Normal.jpg", "../3D_assets/Sword/Sword_Textures/Espada_Specular.jpg", "../3D_assets/Sword/Sword_Textures/Espada_Roughness.jpg")) exit(-1);
 	// Farola
-	if (!DoTheImportThing("../3D_assets/Lamp/lamp.obj", 0.37f, glm::vec3(-1.6f, 0.0f, 0.0f), glm::vec3(0.0f, 180.0f, 0.0f), "../3D_assets/Lamp/Lamp_Textures/lamp_diffuse.png",
+	if (!DoTheImportThing("../3D_assets/Lamp/lamp.obj", 0.37f, glm::vec3(-0.6f, 0.0f, 0.0f), glm::vec3(0.0f, 180.0f, 0.0f), "../3D_assets/Lamp/Lamp_Textures/lamp_diffuse.png",
 		"../3D_assets/Lamp/Lamp_Textures/lamp_emissive.png", "../3D_assets/Lamp/Lamp_Textures/lamp_normal.png", "../3D_assets/Lamp/Lamp_Textures/lamp_specular.png", "")) exit(-1);
 	// Arbusto
 	if (!DoTheImportThing("../3D_assets/Bush/bush.obj", 0.8f, glm::vec3(-0.4f, 0.0f, -2.5f), glm::vec3(0.0f, 0.0f, 0.0f), "../3D_assets/Bush/Bush_Textures/bush_diffuse.png",
@@ -433,15 +433,15 @@ void initObj() {
 
 	// Luciernagas
 	// 1. Carga del modelo base
-	if (!DoTheImportThing("../3D_assets/Firefly/Firefly.obj", 0.02f, glm::vec3(-1.0f, -1.0f, 0.0f), glm::vec3(0.0f), "../3D_assets/Firefly/Firefly_Textures/firefly_albedo.png",
+	if (!DoTheImportThing("../3D_assets/Firefly/Firefly.obj", 0.02f, glm::vec3(0.8f, 1.0f, 1.0f), glm::vec3(0.0f), "../3D_assets/Firefly/Firefly_Textures/firefly_albedo.png",
 		"../3D_assets/Firefly/Firefly_Textures/firefly_emissive.png", "../3D_assets/Firefly/Firefly_Textures/firefly_normal.png",
 		"../3D_assets/Firefly/Firefly_Textures/firefly_bump.png", "../3D_assets/Firefly/Firefly_Textures/firefly_opacity.png")) exit(-1);
 	fireflyIndex = models.size() - 1; // variable que guarda el índice de luciernaga
 
 	// 2. Creación de instancias de las luciérnagas
-	createInstance(fireflyIndex, glm::vec3(1.0f, 0.5f, -2.0f));
-	createInstance(fireflyIndex, glm::vec3(-2.0f, 1.0f, -1.0f));
-	createInstance(fireflyIndex, glm::vec3(0.5f, 1.5f, 1.0f));
+	createInstance(fireflyIndex, glm::vec3(1.0f, 1.3f, -2.0f));
+	createInstance(fireflyIndex, glm::vec3(-1.3f, 1.6f, -1.0f));
+	createInstance(fireflyIndex, glm::vec3(-0.5f, 2.0f, 1.0f));
 
 	// Caja de cielo
 	createSkybox();
@@ -518,8 +518,7 @@ unsigned int loadTex(const char* fileName) {
 	glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP);
 	glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP);
 
-	//Filtro anisotrópico
-
+	// -- Filtro anisotrópico
 	if (GLEW_EXT_texture_filter_anisotropic) { //se comprueba si la tarjeta gráfica y el contexto soprtan el filtro
 		GLfloat fLargest = 1.0f; //variable que guarda el nivel max 
 		glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &fLargest); //consulta cual es el valor max que soporta la GPU y se lo pasa a fLargest
@@ -838,8 +837,6 @@ bool DoTheImportThing(const std::string& pFile, float scaleValue, glm::vec3 posi
 
 	// Un modelo puede tener varias mallas (una por material): las agrupamos 
 	Model modelo;
-	// DEPURACIÓN  modelo.boundsMin = glm::vec3(FLT_MAX);
-	//modelo.boundsMax = glm::vec3(-FLT_MAX);
 
 	// Bucle de carga
 	for (unsigned int n = 0; n < sc->mNumMeshes; ++n) {
@@ -963,7 +960,7 @@ bool DoTheImportThing(const std::string& pFile, float scaleValue, glm::vec3 posi
 
 	// Creamos la primera copia del modelo (la "original")
 	Instance inst;
-	inst.position = position * scaleValue;
+	inst.position = position;
 	inst.originalPosition = inst.position;
 	inst.rotation = rotation;
 	inst.scale = glm::vec3(scaleValue);
