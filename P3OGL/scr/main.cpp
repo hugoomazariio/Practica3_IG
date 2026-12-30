@@ -1,4 +1,5 @@
 #include "BOX.h"
+#include "PLANE.h"
 #include "auxiliar.h"
 
 #include <gl/glew.h>
@@ -31,6 +32,10 @@ glm::mat4	view = glm::mat4(1.0f);
 unsigned int vshader;
 unsigned int fshader;
 unsigned int program;
+unsigned int postProccesVShader;
+unsigned int postProccesFShader;
+unsigned int postProccesProgram;
+
 
 //Variables Uniform  
 int uNormalMat;
@@ -39,6 +44,8 @@ int uModelViewProjMat;
 int uModelMat;
 int uViewMat;
 int uTimer;
+unsigned int uColorTexPP;
+
 
 //Atributos 
 int inPos;
@@ -46,6 +53,14 @@ int inColor;
 int inNormal;
 int inTexCoord;
 int inTangent;
+int inPosPP;
+
+// FBOs y buffers
+unsigned int fbo;
+unsigned int colorBuffTexId;
+unsigned int depthBuffTexId;
+unsigned int vertexBuffTexId;
+unsigned int uVertexTexPP;
 
 // VARIABLES GLOBALES DE TEXTURAS
 // Texturas Uniform 
@@ -151,6 +166,9 @@ struct Model {
 
 std::vector<Model> models; // Todos los modelos de la escena
 
+// -- PLANO (para postpro)
+unsigned int planeVAO;
+unsigned int planeVertexVBO;
 
 // VARIABLES DEL EDITOR DE OBJETOS
 int selModelo = -1; // Modelo seleccionado (-1 = ninguno)
@@ -182,9 +200,15 @@ void mouseWheelFunc(int wheel, int dir, int x, int y);
 // Funciones de inicialización y destrucción
 void initContext(int argc, char** argv);
 void initOGL();
-void initShader(const char* vname, const char* fname);
+void initShaderFw(const char* vname, const char* fname);
 void initObj();
 void destroy();
+
+// Postpro
+void initShaderPP(const char* vname, const char* fname);
+void initPlane();
+void initFBO();
+void resizeFBO(unsigned int w, unsigned int h);
 
 // Carga el shader indicado, devuele el ID del shader
 GLuint loadShader(const char* fileName, GLenum type);
@@ -237,8 +261,13 @@ int main(int argc, char** argv)
 
 	initContext(argc, argv);
 	initOGL();
-	initShader("../shaders_P3/shader.v3.vert", "../shaders_P3/shader.v3.frag");
+	initShaderFw("../shaders_P3/shader.v3.vert", "../shaders_P3/shader.v3.frag");
 	initObj();
+	initShaderPP("../shaders_P4/postProcessing.v0.vert", "../shaders_P4/postProcessing.v0.frag");
+	initPlane();
+
+	initFBO();
+	resizeFBO(SCREEN_SIZE);
 
 	// Creamos un bucle de espera para que glut pueda manejar la entrada del usuario + idleFunc
 	glutMainLoop();
@@ -321,6 +350,13 @@ void destroy() {
 	glDeleteShader(fshader);
 	glDeleteProgram(program);
 
+	// (Postpro)
+	glDetachShader(postProccesProgram, postProccesVShader);
+	glDetachShader(postProccesProgram, postProccesFShader);
+	glDeleteShader(postProccesVShader);
+	glDeleteShader(postProccesFShader);
+	glDeleteProgram(postProccesProgram);
+
 	// -- Mallas: VAOs, BVOs y texturas de cada una --
 	glBindBuffer(GL_ARRAY_BUFFER, 0); // De-bindeamos
 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
@@ -334,13 +370,18 @@ void destroy() {
 		glDeleteTextures(5, texs);
 	}
 
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+	glDeleteBuffers(1, &planeVertexVBO);
+	glBindVertexArray(0);
+	glDeleteVertexArrays(1, &planeVAO);
+
 	// -- Vaciamos los vectores de la CPU --
 	meshes.clear();
 	models.clear();
 }
 
 // ------- INICIALIZACIÓN DE SHADER (tras haberlo podido leer) ------- 
-void initShader(const char* vname, const char* fname) {
+void initShaderFw(const char* vname, const char* fname) {
 	// -- Llamamos la lectura de los ficheros de shader --
 	vshader = loadShader(vname, GL_VERTEX_SHADER);
 	fshader = loadShader(fname, GL_FRAGMENT_SHADER);
@@ -415,6 +456,46 @@ void initShader(const char* vname, const char* fname) {
 
 }
 
+void initShaderPP(const char* vname, const char* fname) {
+	// Carga los shaders y crea un puntero
+	postProccesVShader = loadShader(vname, GL_VERTEX_SHADER);
+	postProccesFShader = loadShader(fname, GL_FRAGMENT_SHADER);
+
+	// Crea el prog y bindea
+	postProccesProgram = glCreateProgram();
+	glAttachShader(postProccesProgram, postProccesVShader);
+
+	glAttachShader(postProccesProgram, postProccesFShader);
+
+	glBindAttribLocation(postProccesProgram, 0, "inPos");
+
+	glLinkProgram(postProccesProgram);
+
+	// Comprobación de que ha ido bien
+	int linked;
+	glGetProgramiv(postProccesProgram, GL_LINK_STATUS, &linked);
+	if (!linked)
+	{
+		//Calculamos una cadena de error 
+		GLint logLen;
+		glGetProgramiv(postProccesProgram, GL_INFO_LOG_LENGTH, &logLen);
+
+		char* logString = new char[logLen];
+		glGetProgramInfoLog(postProccesProgram, logLen, NULL, logString);
+		std::cout << "Error: " << logString << std::endl;
+		delete logString;
+
+		glDeleteProgram(postProccesProgram);
+		postProccesProgram = 0;
+		exit(-1);
+	}
+
+	// Calculamos dónde están enlazados (el numerito mediante cuál se definen, la dirección)
+	uColorTexPP = glGetUniformLocation(postProccesProgram, "colorTex");
+	inPosPP = glGetAttribLocation(postProccesProgram, "inPos"); // Se supone que es 0, es lo que hemos definido
+	uVertexTexPP = glGetUniformLocation(postProccesProgram, "vertexTex");
+}
+
 // ------- CARGA DE OBJETOS ------- 
 void initObj() {
 	// Moto
@@ -448,6 +529,75 @@ void initObj() {
 	
 	std::cout << "Selecciona un objeto con el ratón para editarlo." << std::endl;
 	std::cout << "Pulsa la tecla L para entrar al modo de manejo de luces." << std::endl;
+}
+
+void initPlane() {
+	// Creamos y bindeamos VAO
+	glGenVertexArrays(1, &planeVAO);
+	glBindVertexArray(planeVAO);
+
+	// Asociamos al VBO
+	glGenBuffers(1, &planeVertexVBO);
+	glBindBuffer(GL_ARRAY_BUFFER, planeVertexVBO);
+	glBufferData(GL_ARRAY_BUFFER, planeNVertex * sizeof(float) * 3,
+		planeVertexPos, GL_STATIC_DRAW);
+	glVertexAttribPointer(inPosPP, 3, GL_FLOAT, GL_FALSE, 0, 0);
+	glEnableVertexAttribArray(inPosPP);
+}
+
+// ------- FBO ------- 
+void initFBO() {
+	// Generamos el buffer del FBO
+	glGenFramebuffers(1, &fbo);
+	glGenTextures(1, &colorBuffTexId);
+	glGenTextures(1, &depthBuffTexId);
+	glGenTextures(1, &vertexBuffTexId);
+}
+
+// En postpro se renderiza a un misma resolución. Si se cambia la resolución de la ventana, hay que volver a calcular los Buffers del FBO (también inicializamos el FBO, para poner también la resolución inicial)
+void resizeFBO(unsigned int w, unsigned int h) {
+	// Bindeamos el buffer de color
+	glBindTexture(GL_TEXTURE_2D, colorBuffTexId);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_FLOAT, NULL); // Creamos una textura de color
+	//glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); // Parámetro nearest (la leemos colocada en la pantalla, no queremos que interpole -- un píxel, un texel
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); // Blur de coordenadas
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT); // Repeat en tex t
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT); // Repeat en tex s
+
+	// Posiciones 3D
+	glBindTexture(GL_TEXTURE_2D, vertexBuffTexId);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB32F, w, h, 0,
+		GL_RGBA, GL_UNSIGNED_BYTE, 0);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+	// Ídem para DFB
+	glBindTexture(GL_TEXTURE_2D, depthBuffTexId);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, w, h, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_BYTE, NULL); // 24 bytes
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+
+	// FB: definición y asignación de buffers (de color y depth)texturas en este caso)
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo); // Activo FBO
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colorBuffTexId, 0); // Color attachment 0 (color)
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, vertexBuffTexId, 0); // Color attachment 1 (Coord 3D)
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depthBuffTexId, 0); // Activamos FBO en el depth attachment
+
+	const GLenum buffs[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
+	glDrawBuffers(2, buffs);
+
+	//const GLenum buffs[1] = { GL_COLOR_ATTACHMENT0 }; // Definimos el orden de los buffers en el FBO. Es la conexión a al cañería (en la 0 queremos poner el color para que el shader lo saque por ahí)
+	//glDrawBuffers(1, buffs); // Decimos cunatos buffers dibujar (draw de 1 buffer)
+
+	// Comprobamos que ha ido todo bien
+	if (GL_FRAMEBUFFER_COMPLETE != glCheckFramebufferStatus(GL_FRAMEBUFFER))
+	{
+		std::cerr << "Error configurando el FBO" << std::endl;
+		exit(-1);
+	}
+
+	glBindFramebuffer(GL_FRAMEBUFFER, 0); // Desactivamos el FB
 }
 
 // ------- CONFIGURACIÓN DE SHADERS -------
@@ -533,6 +683,7 @@ void renderFunc() {
 	// Limpiar el buffer antes de pintar
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+	// -- FORDWARD
 	// Activamos el shader para que se pinte (usa la lista de shaders definida)
 	glUseProgram(program);
 
@@ -610,6 +761,28 @@ void renderFunc() {
 			}
 		}
 	}
+
+	// -- POSTPRO
+	// Debindeamos el FB para activar el PP (recuperamos el Default FB como destino de pintado)
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+	// BLENDNG
+	//glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	/*
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_CONSTANT_COLOR, GL_CONSTANT_ALPHA);
+	glBlendColor(0.5f, 0.5f, 0.5f, 0.6f);
+	glBlendEquation(GL_FUNC_ADD);
+	*/
+
+	glUseProgram(postProccesProgram);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_DEPTH_TEST);
+	glBindVertexArray(planeVAO);
+	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+	glEnable(GL_CULL_FACE);
+	glEnable(GL_DEPTH_TEST);
+	glUseProgram(NULL);
 
 	// A partir de aqui, no hay ningún program shader activo -- pintado del objeto!!!! 
 	glUseProgram(NULL);
