@@ -30,14 +30,8 @@
     <None Include="..\shaders_P3\postProcessing.v1.vert" />
     <None Include="..\shaders_P3\postProcessing.v2.frag" />
     <None Include="..\shaders_P3\postProcessing.v2.vert" />
-    <None Include="..\shaders_P3\shader.v0.frag" />
-    <None Include="..\shaders_P3\shader.v0.vert" />
-    <None Include="..\shaders_P3\shader.v1.frag" />
-    <None Include="..\shaders_P3\shader.v1.vert" />
-    <None Include="..\shaders_P3\shader.v2.frag" />
-    <None Include="..\shaders_P3\shader.v2.vert" />
-    <None Include="..\shaders_P3\shader.v3.frag" />
-    <None Include="..\shaders_P3\shader.v3.vert" />
+    <None Include="..\shaders_P3\fwRendering.v2.frag" />
+    <None Include="..\shaders_P3\fwRendering.v2.vert" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <ProjectName>P3OGL</ProjectName>

@@ -128,6 +128,12 @@ int uDirRim;
 int uIntensityRim;
 int uColorRim;
 
+// VARIABLES PARA EL MANEJO DE MOTION BLUR Y DOF
+bool isPostpro = false; // Indica si estamos modificando propiedades de Postproceso
+bool activeMotionBlur = true; // Indica si el motion blur está activo o no
+int motionBlurIntensity; // Intensidad del motion blur
+
+
 // VARIABLES PARA EL MANEJO DE MODELOS
 // Idenficadores de los objetos de la escena
 int objId = -1;
@@ -214,6 +220,8 @@ void initPlane();
 void initFBO();
 void resizeFBO(unsigned int w, unsigned int h);
 
+bool teclaPostPro(unsigned int key);
+
 // Carga el shader indicado, devuele el ID del shader
 GLuint loadShader(const char* fileName, GLenum type);
 
@@ -265,7 +273,7 @@ int main(int argc, char** argv)
 
 	initContext(argc, argv);
 	initOGL();
-	initShaderFw("../shaders_P3/shader.v3.vert", "../shaders_P3/shader.v3.frag");
+	initShaderFw("../shaders_P3/fwRendering.v2.vert", "../shaders_P3/fwRendering.v2.frag");
 	initObj();
 	initShaderPP("../shaders_P3/postProcessing.v2.vert", "../shaders_P3/postProcessing.v2.frag");
 	initPlane();
@@ -784,12 +792,10 @@ void renderFunc() {
 
 	// BLENDNG
 	//glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-	/*
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_CONSTANT_COLOR, GL_CONSTANT_ALPHA);
 	glBlendColor(0.5f, 0.5f, 0.5f, 0.6f);
 	glBlendEquation(GL_FUNC_ADD);
-	*/
 
 	glUseProgram(postProccesProgram);
 	glDisable(GL_CULL_FACE); // Pintamos todas las caras
@@ -816,6 +822,7 @@ void renderFunc() {
 
 	glEnable(GL_CULL_FACE); // Se vuelven a activar las configuraciones
 	glEnable(GL_DEPTH_TEST);
+	glDisable(GL_BLEND);
 
 	// A partir de aqui, no hay ningún program shader activo -- pintado del objeto!!!! 
 	glUseProgram(NULL);
@@ -878,6 +885,9 @@ void keyboardFunc(unsigned char key, int x, int y) {
 
 	// TECLAS DEL EDITOR DE OBJETOS (1, 2, 3, X, Y, Z, +, -, R)
 	if (teclaEditor(key)) return; // Si es una tecla del editor, ya está tratada y no mueve la cámara
+
+	// TECLAS DE CONTROL DE MOTION BLUR Y DOF // P, +, -
+	if (teclaPostPro(key)) return; // Si es una tecla de manejo de postpro, ya está tratada y no mueve la cámara
 	
 	//MOVIMIENTO DE LA CÁMARA MEDIANTE TECLADO
 	float cameraSpeed = 0.5f; // Distancia que sumamos o restamos para mover la cámara
@@ -1327,6 +1337,7 @@ bool teclaLuces(unsigned char key) {
 			modoEscalado = false;
 			modoRotacion = false;
 			modoTraslacion = false;
+			isPostpro = false;
 			std::cout << "Se ha activado la modificacion de luces. Pulsa F (focal), D (direccional), R (rim)." << std::endl;
 		} else {
 			std::cout << "Se ha desactivado la modificación de luces." << std::endl;
@@ -1452,6 +1463,38 @@ bool teclaLuces(unsigned char key) {
 	}
 
 	return true;
+}
+
+// ---------------------- MANEJO DE MOTION BLUR Y DOF ----------------------
+bool teclaPostPro(unsigned int key) {
+	// -- ENTRAR Y SALIR DEL MODO POSTPRO	
+	if (key == 'P' || key == 'p') {
+		isPostpro = !isPostpro;
+
+		if (isPostpro) { // Al entrar en el editor de postpro, se sale del resto de editores
+			modoEscalado = false;
+			modoRotacion = false;
+			modoTraslacion = false;
+			lightOn = false;
+			std::cout << "Se ha activado el control de postproceso. Pulsa M para controlar el Motion Blur y F para el Depth of Field." << std::endl;
+		}
+		else {
+			std::cout << "Se ha desactivado el control de postproceso." << std::endl;
+		}
+
+		return true;
+	}
+
+	// Si hay un objeto seleccionado y pulsamos 1, 2 o 3, dejamos de modificar el postpro y pasamos al editor de objetos
+	if ((key == '1' || key == '2' || key == '3') && selModelo >= 0 && isPostpro) {
+		isPostpro = false;
+		std::cout << "Se ha desactivado el control de postproceso: ahora puedes editar el objeto." << std::endl;
+	}
+
+	// Si no estamos en modo postpro, la tecla no es de aquí
+	if (!isPostpro) return false;
+
+	// -- SELECCIÓN DE 
 }
 
 // ---------------------- EDITOR DE OBJETOS ----------------------
