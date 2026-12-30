@@ -130,9 +130,14 @@ int uColorRim;
 
 // VARIABLES PARA EL MANEJO DE MOTION BLUR Y DOF
 bool isPostpro = false; // Indica si estamos modificando propiedades de Postproceso
-bool activeMotionBlur = true; // Indica si el motion blur está activo o no
-int motionBlurIntensity; // Intensidad del motion blur
+char selectedPostPro = ' '; // Guarda el proceso seleccionado
 
+bool activeMotionBlur = true; // Indica si el motion blur está activo o no
+float motionBlurIntensity = 0.5; // Intensidad del motion blur
+float rbgMotionBlur = 0.5; // Canales RGB de la función glBlendColor
+float alphaMotionBlur = 0.5; // Canal alpha de la función glBlenColor
+
+int uPosFocal;
 
 // VARIABLES PARA EL MANEJO DE MODELOS
 // Idenficadores de los objetos de la escena
@@ -549,6 +554,7 @@ void initObj() {
 	
 	std::cout << "Selecciona un objeto con el ratón para editarlo." << std::endl;
 	std::cout << "Pulsa la tecla L para entrar al modo de manejo de luces." << std::endl;
+	std::cout << "Pulsa la tecla P para entrar al control de postproceso." << std::endl;
 }
 
 void initPlane() {
@@ -791,12 +797,19 @@ void renderFunc() {
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
 	// BLENDNG
-	//glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-	glEnable(GL_BLEND);
-	glBlendFunc(GL_CONSTANT_COLOR, GL_CONSTANT_ALPHA);
-	glBlendColor(0.5f, 0.5f, 0.5f, 0.6f);
-	glBlendEquation(GL_FUNC_ADD);
+	if (activeMotionBlur) {
+		//glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_CONSTANT_COLOR, GL_CONSTANT_ALPHA);
+		//glBlendColor(0.5f, 0.5f, 0.5f, 0.6f);
 
+		// Calculamos los pesos en función de la intensidad del Motion Blur
+		alphaMotionBlur = motionBlurIntensity;
+		rbgMotionBlur = 1 - alphaMotionBlur; // El alpha y el rgb deben sumar 1
+		glBlendColor(rbgMotionBlur, rbgMotionBlur, rbgMotionBlur, alphaMotionBlur);
+
+		glBlendEquation(GL_FUNC_ADD);
+	}
 	glUseProgram(postProccesProgram);
 	glDisable(GL_CULL_FACE); // Pintamos todas las caras
 	glDisable(GL_DEPTH_TEST); // Pintamos a la misma altura que la pantalla
@@ -822,7 +835,10 @@ void renderFunc() {
 
 	glEnable(GL_CULL_FACE); // Se vuelven a activar las configuraciones
 	glEnable(GL_DEPTH_TEST);
-	glDisable(GL_BLEND);
+
+	if (activeMotionBlur) {
+		glDisable(GL_BLEND);
+	}
 
 	// A partir de aqui, no hay ningún program shader activo -- pintado del objeto!!!! 
 	glUseProgram(NULL);
@@ -883,11 +899,11 @@ void keyboardFunc(unsigned char key, int x, int y) {
 	// TECLAS DE LUCES (L, R, D, F, +, -, V, B, N, M, H, J)
 	if (teclaLuces(key)) return; // Si es una tecla del manejo de luces, no mueve la cámara
 
-	// TECLAS DEL EDITOR DE OBJETOS (1, 2, 3, X, Y, Z, +, -, R)
-	if (teclaEditor(key)) return; // Si es una tecla del editor, ya está tratada y no mueve la cámara
-
 	// TECLAS DE CONTROL DE MOTION BLUR Y DOF // P, +, -
 	if (teclaPostPro(key)) return; // Si es una tecla de manejo de postpro, ya está tratada y no mueve la cámara
+
+	// TECLAS DEL EDITOR DE OBJETOS (1, 2, 3, X, Y, Z, +, -, R)
+	if (teclaEditor(key)) return; // Si es una tecla del editor, ya está tratada y no mueve la cámara
 	
 	//MOVIMIENTO DE LA CÁMARA MEDIANTE TECLADO
 	float cameraSpeed = 0.5f; // Distancia que sumamos o restamos para mover la cámara
@@ -1494,7 +1510,49 @@ bool teclaPostPro(unsigned int key) {
 	// Si no estamos en modo postpro, la tecla no es de aquí
 	if (!isPostpro) return false;
 
-	// -- SELECCIÓN DE 
+	// -- SELECCIÓN DE TÉCNICA DE POSTPROCESO
+	// Motion blur
+	if (key == 'M' || key == 'm') {
+		selectedPostPro = 'M';
+		std::cout << "Se ha seleccionado el proceso Motion Blur. Pulsa + o - para cambiar la intensidad, y la tecla 0 para activar/desactivar el efecto." << std::endl;
+		
+		return true;
+	}
+	if (selectedPostPro == 'M') {
+		if (key == '+') { // Subir intensidad
+			motionBlurIntensity += 0.1;
+			if (motionBlurIntensity > 0.9f) {
+				motionBlurIntensity = 0.9f;
+			}
+			std::cout << "Se ha subido la intensidad del Motion Blur: " << motionBlurIntensity << std::endl;
+			return true;
+		}
+		if (key == '-') { // Bajar intensidad
+			motionBlurIntensity -= 0.1;
+			if (motionBlurIntensity < 0.0f) {
+				motionBlurIntensity = 0.0f;
+			}
+			std::cout << "Se ha bajado la intensidad del Motion Blur: " << motionBlurIntensity << std::endl;
+			return true;
+		}
+		if (key == '0') { // Activar/Desactivar motion blur
+			activeMotionBlur = !activeMotionBlur;
+			if (activeMotionBlur) {
+				std::cout << "Se ha activado el Motion Blur." << std::endl;
+			}
+			else {
+				std::cout << "Se ha desactivado el Motion Blur." << std::endl;
+			}
+			return true;
+		}
+	 }
+
+	// DoF
+	if (key == 'F' || key == 'f') {
+		// Lógica de dof
+	}
+
+	return false;
 }
 
 // ---------------------- EDITOR DE OBJETOS ----------------------
