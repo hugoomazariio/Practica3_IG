@@ -49,5 +49,53 @@
     <None Include="..\shaders_P3\shader.v3.vert">
       <Filter>shaders</Filter>
     </None>
+    <None Include="..\..\P3OGL\P3\shaders_P3\fwRendering.v0.frag">
+      <Filter>shaders</Filter>
+    </None>
+    <None Include="..\..\P3OGL\P3\shaders_P3\fwRendering.v0.vert">
+      <Filter>shaders</Filter>
+    </None>
+    <None Include="..\..\P3OGL\P3\shaders_P3\fwRendering.v1.frag">
+      <Filter>shaders</Filter>
+    </None>
+    <None Include="..\..\P3OGL\P3\shaders_P3\fwRendering.v1.vert">
+      <Filter>shaders</Filter>
+    </None>
+    <None Include="..\..\P3OGL\P3\shaders_P3\postProcessing.v0.frag">
+      <Filter>shaders</Filter>
+    </None>
+    <None Include="..\..\P3OGL\P3\shaders_P3\postProcessing.v0.vert">
+      <Filter>shaders</Filter>
+    </None>
+    <None Include="..\..\P3OGL\P3\shaders_P3\postProcessing.v1.frag">
+      <Filter>shaders</Filter>
+    </None>
+    <None Include="..\..\P3OGL\P3\shaders_P3\postProcessing.v1.vert">
+      <Filter>shaders</Filter>
+    </None>
+    <None Include="..\shaders_P3\fwRendering.v0.frag">
+      <Filter>shaders</Filter>
+    </None>
+    <None Include="..\shaders_P3\fwRendering.v0.vert">
+      <Filter>shaders</Filter>
+    </None>
+    <None Include="..\shaders_P3\fwRendering.v1.frag">
+      <Filter>shaders</Filter>
+    </None>
+    <None Include="..\shaders_P3\fwRendering.v1.vert">
+      <Filter>shaders</Filter>
+    </None>
+    <None Include="..\shaders_P3\postProcessing.v0.frag">
+      <Filter>shaders</Filter>
+    </None>
+    <None Include="..\shaders_P3\postProcessing.v0.vert">
+      <Filter>shaders</Filter>
+    </None>
+    <None Include="..\shaders_P3\postProcessing.v1.frag">
+      <Filter>shaders</Filter>
+    </None>
+    <None Include="..\shaders_P3\postProcessing.v1.vert">
+      <Filter>shaders</Filter>
+    </None>
   </ItemGroup>
 </Project>

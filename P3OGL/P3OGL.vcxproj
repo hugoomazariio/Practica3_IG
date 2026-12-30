@@ -19,6 +19,14 @@
     <ClCompile Include="scr\main.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="..\shaders_P3\fwRendering.v0.frag" />
+    <None Include="..\shaders_P3\fwRendering.v0.vert" />
+    <None Include="..\shaders_P3\fwRendering.v1.frag" />
+    <None Include="..\shaders_P3\fwRendering.v1.vert" />
+    <None Include="..\shaders_P3\postProcessing.v0.frag" />
+    <None Include="..\shaders_P3\postProcessing.v0.vert" />
+    <None Include="..\shaders_P3\postProcessing.v1.frag" />
+    <None Include="..\shaders_P3\postProcessing.v1.vert" />
     <None Include="..\shaders_P3\shader.v0.frag" />
     <None Include="..\shaders_P3\shader.v0.vert" />
     <None Include="..\shaders_P3\shader.v1.frag" />
