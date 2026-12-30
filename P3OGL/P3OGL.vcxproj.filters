@@ -15,6 +15,9 @@
     <ClInclude Include="scr\auxiliar.h">
       <Filter>src</Filter>
     </ClInclude>
+    <ClInclude Include="scr\PLANE.h">
+      <Filter>src</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="scr\main.cpp">
@@ -49,28 +52,7 @@
     <None Include="..\shaders_P3\shader.v3.vert">
       <Filter>shaders</Filter>
     </None>
-    <None Include="..\..\P3OGL\P3\shaders_P3\fwRendering.v0.frag">
-      <Filter>shaders</Filter>
-    </None>
-    <None Include="..\..\P3OGL\P3\shaders_P3\fwRendering.v0.vert">
-      <Filter>shaders</Filter>
-    </None>
-    <None Include="..\..\P3OGL\P3\shaders_P3\fwRendering.v1.frag">
-      <Filter>shaders</Filter>
-    </None>
-    <None Include="..\..\P3OGL\P3\shaders_P3\fwRendering.v1.vert">
-      <Filter>shaders</Filter>
-    </None>
-    <None Include="..\..\P3OGL\P3\shaders_P3\postProcessing.v0.frag">
-      <Filter>shaders</Filter>
-    </None>
-    <None Include="..\..\P3OGL\P3\shaders_P3\postProcessing.v0.vert">
-      <Filter>shaders</Filter>
-    </None>
-    <None Include="..\..\P3OGL\P3\shaders_P3\postProcessing.v1.frag">
-      <Filter>shaders</Filter>
-    </None>
-    <None Include="..\..\P3OGL\P3\shaders_P3\postProcessing.v1.vert">
+    <None Include="..\shaders_P3\postProcessing.v1.vert">
       <Filter>shaders</Filter>
     </None>
     <None Include="..\shaders_P3\fwRendering.v0.frag">
@@ -94,7 +76,10 @@
     <None Include="..\shaders_P3\postProcessing.v1.frag">
       <Filter>shaders</Filter>
     </None>
-    <None Include="..\shaders_P3\postProcessing.v1.vert">
+    <None Include="..\shaders_P3\postProcessing.v2.vert">
+      <Filter>shaders</Filter>
+    </None>
+    <None Include="..\shaders_P3\postProcessing.v2.frag">
       <Filter>shaders</Filter>
     </None>
   </ItemGroup>

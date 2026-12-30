@@ -11,10 +11,14 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <iostream>
+#include <cstdlib>
 #include <vector>
 #include <random>
 #include <cmath>
 #include <cfloat>
+
+#define SCREEN_SIZE 500,500
+
 
 // Assimp library
 #include <assimp/Importer.hpp>  // Para la importación de ficheros
@@ -263,7 +267,7 @@ int main(int argc, char** argv)
 	initOGL();
 	initShaderFw("../shaders_P3/shader.v3.vert", "../shaders_P3/shader.v3.frag");
 	initObj();
-	initShaderPP("../shaders_P4/postProcessing.v0.vert", "../shaders_P4/postProcessing.v0.frag");
+	initShaderPP("../shaders_P3/postProcessing.v2.vert", "../shaders_P3/postProcessing.v2.frag");
 	initPlane();
 
 	initFBO();
@@ -350,7 +354,7 @@ void destroy() {
 	glDeleteShader(fshader);
 	glDeleteProgram(program);
 
-	// (Postpro)
+	// Postpro
 	glDetachShader(postProccesProgram, postProccesVShader);
 	glDetachShader(postProccesProgram, postProccesFShader);
 	glDeleteShader(postProccesVShader);
@@ -370,10 +374,18 @@ void destroy() {
 		glDeleteTextures(5, texs);
 	}
 
+	// Borrado del plano
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 	glDeleteBuffers(1, &planeVertexVBO);
 	glBindVertexArray(0);
 	glDeleteVertexArrays(1, &planeVAO);
+
+	// Borrado de FBO
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glDeleteFramebuffers(1, &fbo);
+	glDeleteTextures(1, &colorBuffTexId);
+	glDeleteTextures(1, &depthBuffTexId);
+	glDeleteTextures(1, &vertexBuffTexId);
 
 	// -- Vaciamos los vectores de la CPU --
 	meshes.clear();
@@ -612,7 +624,7 @@ GLuint loadShader(const char* fileName, GLenum type) {
 	shader = glCreateShader(type); // Tipo del shaders
 	glShaderSource(shader, 1, (const GLchar**)&source, (const GLint*)&fileLen); // Texto que hay que compilar (cast de puntero) 
 	glCompileShader(shader); // Compilación del shader en la tarjeta gráfica
-	delete source; // Borramos la memoria reservada
+	delete[] source; // Borramos la memoria reservada
 
 
 	// -- Comprobamos que se compiló bien --
@@ -628,14 +640,13 @@ GLuint loadShader(const char* fileName, GLenum type) {
 		char* logString = new char[logLen]; // Reserva de memoria de los datos del shader
 		glGetShaderInfoLog(shader, logLen, NULL, logString);
 		std::cout << "Error: " << logString << std::endl; // Salida del error por pantalla
-		delete logString; // Eliminación de la reserva de memoria
+		delete[] logString; // Eliminación de la reserva de memoria
 
 		glDeleteShader(shader); // Borramos el shader creado
 		exit(-1); // Salimos del programa (deberiamos de avisar que no funciona y compilar uno por defecto 
 	}
 
 	return shader; // Devolvemos el identificador
-
 }
 
 // ------- TEXTURAS -------
@@ -680,6 +691,10 @@ unsigned int loadTex(const char* fileName) {
 
 // ------- DIBUJADO -------
 void renderFunc() {
+
+	// Antes de limpiar el FB
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo); // Bindeamos el FBO antes del render
+
 	// Limpiar el buffer antes de pintar
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
@@ -695,6 +710,7 @@ void renderFunc() {
 	if (uDirRim != -1) glUniform3fv(uDirRim, 1, &dirRim.x);
 	if (uColorRim != -1) glUniform3fv(uColorRim, 1, &colorRim.x);
 	if (uIntensityRim != -1) glUniform1f(uIntensityRim, intensityRim);
+	if (uTimer != -1) glUniform1ui(uTimer, timer);
 
 	// ------- RENDERIZADO DE MODELO (de todas las mallas) -------
 	for (const Model& model : models) { // Recorremos todas las mallas
@@ -776,13 +792,30 @@ void renderFunc() {
 	*/
 
 	glUseProgram(postProccesProgram);
-	glDisable(GL_CULL_FACE);
-	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_CULL_FACE); // Pintamos todas las caras
+	glDisable(GL_DEPTH_TEST); // Pintamos a la misma altura que la pantalla
+
+	// Pasamos el uniform para "limpiar" el buffer (sino nos sale la última tex que se uso) (antes de dibujar)
+	if (uColorTexPP != -1)
+	{
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, colorBuffTexId);
+		glUniform1i(uColorTexPP, 0);
+	}
+
+	if (uVertexTexPP != -1)
+	{
+		glActiveTexture(GL_TEXTURE0 + 1);
+		glBindTexture(GL_TEXTURE_2D, vertexBuffTexId);
+		glUniform1i(uVertexTexPP, 1);
+	}
+
 	glBindVertexArray(planeVAO);
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-	glEnable(GL_CULL_FACE);
+	// Se termina de dibujar
+
+	glEnable(GL_CULL_FACE); // Se vuelven a activar las configuraciones
 	glEnable(GL_DEPTH_TEST);
-	glUseProgram(NULL);
 
 	// A partir de aqui, no hay ningún program shader activo -- pintado del objeto!!!! 
 	glUseProgram(NULL);
@@ -797,19 +830,23 @@ void resizeFunc(int width, int height) {
 	glViewport(0, 0, width, height);
 
 	//AJUSTAR EL ASPECT RATIO MEDIANTE MATRIZ DE PROYECCIÓN
-	if (height == 0)
-		height = 1; //Para evitar divisiones entre 0
+	if (height == 0 || width == 0)
+		return; //Para evitar divisiones entre 0
 
 	anchoVentana = width; // Guardamos el tamaño para el editor de objetos
 	altoVentana = height;
 
 	aspectRatio = (float)width / (float)height; // Calculamos el aspect ratio
 	proj = glm::perspective(glm::radians(fov), aspectRatio, nearPlane, farPlane); // Actualizamos la matriz de proyección
+
+	resizeFBO(width, height);
 	glutPostRedisplay();
 }
 
 // ------- ÁNIMACIÓN -------
 void idleFunc() {
+
+	timer = glutGet(GLUT_ELAPSED_TIME);
 
 	// -- Vuelo de las luciérnagas --
 	if (fireflyIndex != -1) {

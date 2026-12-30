@@ -1,6 +1,5 @@
 #version 330 core
 
-
 /*
 #define MASK_SIZE 9u
 // Máscara de convolución, es un filtro.
@@ -41,7 +40,6 @@ const float mask[MASK_SIZE] = float[](
 2.0*maskFactor, 3.0*maskFactor, 4.0*maskFactor,3.0*maskFactor, 2.0*maskFactor,
 1.0*maskFactor, 2.0*maskFactor, 3.0*maskFactor,2.0*maskFactor, 1.0*maskFactor);
 
-
 //Color de salida
 out vec4 outColor;
 
@@ -52,11 +50,9 @@ in vec2 texCoord;
 uniform sampler2D colorTex;
 uniform sampler2D vertexTex;
 
-
 // Crea una distancia focal, la distancia al plano donde se encuentra el cubo (-25)
 const float focalDistance = -25.0;
 const float maxDistanceFactor = 1.0/5.0; // Factor de corrección arbitrario, está en 0.50 y lo querremos bajar a 0.10, que depende de la escena
-
 
 void main()
 {
@@ -78,8 +74,8 @@ void main()
 	{
 		vec2 iidx = texCoord + ts * texIdx[i]*dof; // Vamos a ir recorriendo todos, un punto central + el desplazamiento, luego eso lo multiplico por el offset (dirección que me muevo) mas el dof (si pongo un 10 incremento el radio del blur) 
 		color += texture(colorTex, iidx,0.0) * mask[i]; // Mezclo la textura con el color de los vecinos
-		// En programación paralela muchas veces se tiende a tirar a la basura cosas, antes que usar un if
 	}
+
 	outColor = color;
 	// outColor = vec4(color.rgb*vec3(pow( abs(texture(vertexTex, texCoord).z/ 25.0),10.0)),1.0);
 }
