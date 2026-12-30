@@ -1,5 +1,10 @@
 #version 330 core
 
+
+// Control del DoF desde teclado
+uniform float posFocalDOF;
+uniform float distanceFactorDOF;
+
 /*
 #define MASK_SIZE 9u
 // Máscara de convolución, es un filtro.
@@ -50,9 +55,8 @@ in vec2 texCoord;
 uniform sampler2D colorTex;
 uniform sampler2D vertexTex;
 
-// Crea una distancia focal, la distancia al plano donde se encuentra el cubo (-25)
-const float focalDistance = -5.0;
-const float maxDistanceFactor = 1.0/5.0; // Factor de corrección arbitrario, está en 0.50 y lo querremos bajar a 0.10, que depende de la escena
+float focalDistance = posFocalDOF; // Distancia focal
+float maxDistanceFactor = 1.0/distanceFactorDOF; // Factor de corrección arbitrario
 
 void main()
 {
@@ -61,7 +65,7 @@ void main()
 	
 	float dof = abs(texture(vertexTex,texCoord).z -focalDistance) // Coordenada z. La compara con la distancia focal, saldrá 0, El depth of field será 0.
 	 * maxDistanceFactor;
-	 dof = clamp (dof, 0.0, 2.0); // A partir de 1 es el máximo blur (máxima deformación)
+	 dof = clamp (dof, 0.0, 1.0); // A partir de 1 es el máximo blur (máxima deformación)
 	 // Con dof creo un controlador del efecto, limitado a 0 y 1 que además cuadratizo
 	 dof *= dof;
 

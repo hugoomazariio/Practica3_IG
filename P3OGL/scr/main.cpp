@@ -131,13 +131,19 @@ int uColorRim;
 // VARIABLES PARA EL MANEJO DE MOTION BLUR Y DOF
 bool isPostpro = false; // Indica si estamos modificando propiedades de Postproceso
 char selectedPostPro = ' '; // Guarda el proceso seleccionado
+char selectedAtribDoF = ' '; // Guarda el atributo seleccionado del DoF
 
 bool activeMotionBlur = true; // Indica si el motion blur está activo o no
 float motionBlurIntensity = 0.5; // Intensidad del motion blur
 float rbgMotionBlur = 0.5; // Canales RGB de la función glBlendColor
 float alphaMotionBlur = 0.5; // Canal alpha de la función glBlenColor
 
-int uPosFocal;
+float posFocalDOF = -5.0;
+float distanceFactorDOF = 5.0;
+
+// Uniforms
+int uPosFocalDOF;
+int uMaxDistanceFactor;
 
 // VARIABLES PARA EL MANEJO DE MODELOS
 // Idenficadores de los objetos de la escena
@@ -519,6 +525,10 @@ void initShaderPP(const char* vname, const char* fname) {
 	uColorTexPP = glGetUniformLocation(postProccesProgram, "colorTex");
 	inPosPP = glGetAttribLocation(postProccesProgram, "inPos"); // Se supone que es 0, es lo que hemos definido
 	uVertexTexPP = glGetUniformLocation(postProccesProgram, "vertexTex");
+
+	// MANEJO DE POSTPROCESO
+	uPosFocalDOF = glGetUniformLocation(postProccesProgram, "posFocalDOF");
+	uMaxDistanceFactor = glGetUniformLocation(postProccesProgram, "distanceFactorDOF");
 }
 
 // ------- CARGA DE OBJETOS ------- 
@@ -810,6 +820,7 @@ void renderFunc() {
 
 		glBlendEquation(GL_FUNC_ADD);
 	}
+
 	glUseProgram(postProccesProgram);
 	glDisable(GL_CULL_FACE); // Pintamos todas las caras
 	glDisable(GL_DEPTH_TEST); // Pintamos a la misma altura que la pantalla
@@ -828,6 +839,8 @@ void renderFunc() {
 		glBindTexture(GL_TEXTURE_2D, vertexBuffTexId);
 		glUniform1i(uVertexTexPP, 1);
 	}
+	if (uPosFocalDOF != -1) glUniform1f(uPosFocalDOF, posFocalDOF);
+	if (uMaxDistanceFactor != -1) glUniform1f(uMaxDistanceFactor, distanceFactorDOF);
 
 	glBindVertexArray(planeVAO);
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -1518,10 +1531,10 @@ bool teclaPostPro(unsigned int key) {
 		
 		return true;
 	}
-	if (selectedPostPro == 'M') {
+	if (selectedPostPro == 'M' ) {
 		if (key == '+') { // Subir intensidad
 			motionBlurIntensity += 0.1;
-			if (motionBlurIntensity > 0.9f) {
+			if (motionBlurIntensity > 0.9f) { // Se limita para que no supere 1
 				motionBlurIntensity = 0.9f;
 			}
 			std::cout << "Se ha subido la intensidad del Motion Blur: " << motionBlurIntensity << std::endl;
@@ -1529,7 +1542,7 @@ bool teclaPostPro(unsigned int key) {
 		}
 		if (key == '-') { // Bajar intensidad
 			motionBlurIntensity -= 0.1;
-			if (motionBlurIntensity < 0.0f) {
+			if (motionBlurIntensity < 0.0f) { // Se limita para que no llegue a 0
 				motionBlurIntensity = 0.0f;
 			}
 			std::cout << "Se ha bajado la intensidad del Motion Blur: " << motionBlurIntensity << std::endl;
@@ -1549,7 +1562,55 @@ bool teclaPostPro(unsigned int key) {
 
 	// DoF
 	if (key == 'F' || key == 'f') {
-		// Lógica de dof
+		selectedPostPro = 'F';
+		std::cout << "Se ha seleccionado el proceso Depth of Field (DoF). Pulsa V para manejar la distancia focal o B para la distancia de desenfoque máximo." << std::endl;
+
+		return true;
+	}
+
+	if (selectedPostPro == 'F') {
+		if (key == 'V' || key == 'v') { // Distancia focal
+			selectedAtribDoF = 'V';
+			std::cout << "Se ha seleccionado la distancia focal. Pulsa + para aumentarla o - para disminuirla." << std::endl;
+			return true;
+		}
+		if (key == 'B' || key == 'b') { // Factor máximo
+			selectedAtribDoF = 'B';
+			std::cout << "Se ha seleccionado la distancia de desenfoque máximo. Pulsa + para aumentarla o - para disminuirla." << std::endl;
+			return true;
+		}
+	}
+
+	if (selectedAtribDoF == 'V') {
+		if (key == '+') {
+			posFocalDOF -= 0.25;
+			std::cout << "Se ha aumentado la posición focal: " << posFocalDOF << std::endl;
+			return true;
+		}
+		if (key == '-') {
+			posFocalDOF += 0.25;
+			if (posFocalDOF > -0.25) {
+				posFocalDOF = -0.25;
+			}
+			std::cout << "Se ha disminuido la posición focal: " << posFocalDOF << std::endl;
+			return true;
+		}
+	}
+	if (selectedAtribDoF == 'B') {
+		if (key == '+') {
+			distanceFactorDOF += 0.25;
+			std::cout << "Se ha aumentado la distancia de desenfoque máximo: " << distanceFactorDOF << std::endl;
+			return true;
+
+		}
+		if (key == '-') {
+			distanceFactorDOF -= 0.25;
+			if (distanceFactorDOF < 0.1) { // Se limita para que no llegue a 0
+				distanceFactorDOF = 0.1;
+			}
+			std::cout << "Se ha disminuido la distancia de desenfoque máximo: " << distanceFactorDOF << std::endl;
+			return true;
+		}
 	}
 
 	return false;
