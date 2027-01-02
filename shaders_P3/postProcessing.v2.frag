@@ -1,13 +1,27 @@
 #version 330 core
 
-
 // Control del DoF desde teclado
 uniform float posFocalDOF;
 uniform float distanceFactorDOF;
 
+// DoF con el DepthBuffer
+uniform sampler2D depthBuffTex; // Textura del depthBuffer
+uniform float nearP; // Plano near
+uniform float farP; // Plano far
+
+//Color de salida
+out vec4 outColor;
+
+//Variables Variantes
+in vec2 texCoord;
+
+//Textura
+uniform sampler2D colorTex;
+uniform sampler2D vertexTex;
+
+// Máscaras de convolución
 /*
 #define MASK_SIZE 9u
-// Máscara de convolución, es un filtro.
 
 const float maskFactor = float (1.0/14.0);
 
@@ -45,29 +59,22 @@ const float mask[MASK_SIZE] = float[](
 2.0*maskFactor, 3.0*maskFactor, 4.0*maskFactor,3.0*maskFactor, 2.0*maskFactor,
 1.0*maskFactor, 2.0*maskFactor, 3.0*maskFactor,2.0*maskFactor, 1.0*maskFactor);
 
-//Color de salida
-out vec4 outColor;
-
-//Variables Variantes
-in vec2 texCoord;
-
-//Textura
-uniform sampler2D colorTex;
-uniform sampler2D vertexTex;
 
 float focalDistance = posFocalDOF; // Distancia focal
 float maxDistanceFactor = 1.0/distanceFactorDOF; // Factor de corrección arbitrario
 
 void main()
 {
-	//Sería más rápido utilizar una variable uniform el tamaño de la textura.
 	vec2 ts = vec2(1.0) / vec2 (textureSize (colorTex,0)); // 1 partido de la resolución. 
-	
-	float dof = abs(texture(vertexTex,texCoord).z -focalDistance) // Coordenada z. La compara con la distancia focal, saldrá 0, El depth of field será 0.
-	 * maxDistanceFactor;
-	 dof = clamp (dof, 0.0, 1.0); // A partir de 1 es el máximo blur (máxima deformación)
-	 // Con dof creo un controlador del efecto, limitado a 0 y 1 que además cuadratizo
-	 dof *= dof;
+
+	// Empleamos la fórmula para pasar el DB a coordenadas de cámara
+	float depthBuffZ = - (nearP * farP) / (farP + texture(depthBuffTex, texCoord).x * (nearP - farP));
+
+	// Calculamos el DoF con el DB
+	float dof = abs(depthBuffZ - focalDistance) * maxDistanceFactor;
+	dof = clamp (dof, 0.0, 1.0); // A partir de 1 es el máximo blur (máxima deformación)
+	// Con dof creo un controlador del efecto, limitado a 0 y 1 que además cuadratizo
+	dof *= dof;
 
 	 // Efecto visual muy típico. Es multiplicado por si mismo (como multiplicar al cuadrado), esto maximiza el efecto.
 	// Pasar de 0 a 1 es de manera exponencial, hay que ir subiendo el exponente, esto hace que la curva se exagere mucho más. Yo voy a querer que el desenfoque caiga cuadráticamente.

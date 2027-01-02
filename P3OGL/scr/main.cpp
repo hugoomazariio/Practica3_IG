@@ -65,6 +65,7 @@ unsigned int colorBuffTexId;
 unsigned int depthBuffTexId;
 unsigned int vertexBuffTexId;
 unsigned int uVertexTexPP;
+unsigned int uDepthBuffTexPP;
 
 // VARIABLES GLOBALES DE TEXTURAS
 // Texturas Uniform 
@@ -97,6 +98,10 @@ float fov = 60.0f; //Ángulo inicial de visión
 float aspectRatio = 1; //Proporción de la ventana (ancho-alto)
 float nearPlane = 0.1f; // Plano near
 float farPlane = 30.0f; // Plano far 
+
+// Uniforms
+unsigned int uNearPlane;
+unsigned int uFarPlane;
 
 // VARIABLE PARA EL MANEJO DEL TIEMPO
 int timer;
@@ -525,10 +530,15 @@ void initShaderPP(const char* vname, const char* fname) {
 	uColorTexPP = glGetUniformLocation(postProccesProgram, "colorTex");
 	inPosPP = glGetAttribLocation(postProccesProgram, "inPos"); // Se supone que es 0, es lo que hemos definido
 	uVertexTexPP = glGetUniformLocation(postProccesProgram, "vertexTex");
+	uDepthBuffTexPP = glGetUniformLocation(postProccesProgram, "depthBuffTex");
 
 	// MANEJO DE POSTPROCESO
 	uPosFocalDOF = glGetUniformLocation(postProccesProgram, "posFocalDOF");
 	uMaxDistanceFactor = glGetUniformLocation(postProccesProgram, "distanceFactorDOF");
+
+	// PLANO FAR Y NEAR
+	uNearPlane = glGetUniformLocation(postProccesProgram, "nearP");
+	uFarPlane = glGetUniformLocation(postProccesProgram, "farP");
 }
 
 // ------- CARGA DE OBJETOS ------- 
@@ -839,8 +849,16 @@ void renderFunc() {
 		glBindTexture(GL_TEXTURE_2D, vertexBuffTexId);
 		glUniform1i(uVertexTexPP, 1);
 	}
+	if (uDepthBuffTexPP != -1)
+	{
+		glActiveTexture(GL_TEXTURE0 + 2);
+		glBindTexture(GL_TEXTURE_2D, depthBuffTexId);
+		glUniform1i(uDepthBuffTexPP, 2);
+	}
 	if (uPosFocalDOF != -1) glUniform1f(uPosFocalDOF, posFocalDOF);
 	if (uMaxDistanceFactor != -1) glUniform1f(uMaxDistanceFactor, distanceFactorDOF);
+	if (uNearPlane != -1) glUniform1f(uNearPlane, nearPlane);
+	if (uFarPlane != -1) glUniform1f(uFarPlane, farPlane);
 
 	glBindVertexArray(planeVAO);
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
